@@ -1,0 +1,23 @@
+{
+  "phone-q1": "end-and-protect",
+  "phone-q2": "official-number",
+  "phone-q3": "pause-verify",
+  "phish-q1": "official-check",
+  "phish-q2": "pause-app",
+  "phish-q3": "find-official-source",
+  "shop-q1": "check-seller",
+  "shop-q2": "platform-payment",
+  "shop-q3": "seller-and-terms",
+  "love-q1": "pause-advice",
+  "love-q2": "secrecy-pressure",
+  "love-q3": "verify-and-advice",
+  "invest-q1": "pause-check",
+  "invest-q2": "stop-and-check",
+  "invest-q3": "pause-advice",
+  "family-q1": "known-number",
+  "family-q2": "verify-separately",
+  "family-q3": "other-contact",
+  "password-q1": "keep-private",
+  "password-q2": "one-leak-many",
+  "password-q3": "unique-and-mfa"
+}

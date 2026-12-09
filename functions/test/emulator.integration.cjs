@@ -1,0 +1,163 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+
+const projectId = process.env.GCLOUD_PROJECT || 'demo-shieldupbuddy';
+const app = initializeApp({ projectId }, `stage52-emulator-${Date.now()}`);
+const db = getFirestore(app);
+const baseUrl = `http://127.0.0.1:5001/${projectId}/us-central1`;
+const authUrl = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key';
+const suffix = `${Date.now()}`;
+const activityId = `scenario-${suffix}`;
+const questionIds = [1, 2, 3].map((number) => `q${number}-${suffix}`);
+const optionIds = questionIds.map((_, index) => [`correct${index}-${suffix}`, `wrong${index}-${suffix}`]);
+
+async function createLearner(withProfile = true) {
+  const response = await fetch(authUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ returnSecureToken: true }),
+  });
+  const responseBody = await response.text();
+  assert.equal(response.ok, true, `Auth emulator sign up failed: ${responseBody}`);
+  const identity = JSON.parse(responseBody);
+  if (withProfile) {
+    await db.collection('users').doc(identity.localId).create({
+      displayName: 'Emulator Learner', textSize: 'normal', totalPoints: 0, createdAt: FieldValue.serverTimestamp(),
+    });
+  }
+  return identity;
+}
+
+async function call(name, token, data) {
+  const response = await fetch(`${baseUrl}/${name}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ data }),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+async function seedContent() {
+  const topics = ['phone', 'phishing', 'shopping', 'relationship', 'investment', 'family', 'passwords'];
+  for (const topicId of topics) {
+    await db.collection('topics').doc(topicId).set({
+      active: true,
+      requiredActivityIds: topicId === 'phone' ? [activityId] : [`not-completed-${topicId}`],
+    });
+  }
+  await db.collection('activities').doc(activityId).set({
+    topicId: 'phone', type: 'scenario-quiz', status: 'published', questionIds,
+  });
+  for (let index = 0; index < questionIds.length; index += 1) {
+    await db.collection('questions').doc(questionIds[index]).set({
+      activityId,
+      options: [
+        { id: optionIds[index][0], text: 'Fictional safe option' },
+        { id: optionIds[index][1], text: 'Fictional unsafe option' },
+      ],
+      explanation: 'This is a fictional learning example.',
+    });
+    await db.collection('questionAnswers').doc(questionIds[index]).set({ correctOptionId: optionIds[index][0] });
+  }
+  await db.collection('badges').doc('topic-phone').set({ title: 'Phone topic learner' });
+}
+
+test('callables enforce validation and award a first completion once under retry and concurrency', async () => {
+  await seedContent();
+  const learner = await createLearner();
+  const correctAnswers = questionIds.map((questionId, index) => ({ questionId, selectedOptionId: optionIds[index][0] }));
+
+  const unchecked = await call('checkActivityAnswer', learner.idToken, {
+    activityId, questionId: questionIds[0], selectedOptionId: optionIds[0][1],
+  });
+  assert.equal(unchecked.body.result.isCorrect, false);
+  assert.equal(Object.hasOwn(unchecked.body.result, 'correctOptionId'), false);
+
+  const firstAttemptId = `attempt-${suffix}`;
+  const first = await call('submitActivityAttempt', learner.idToken, {
+    activityId, attemptId: firstAttemptId, answers: correctAnswers,
+  });
+  assert.equal(first.body.result.score, 3);
+  assert.equal(first.body.result.pointsAwarded, 50);
+  assert.equal(first.body.result.totalPoints, 50);
+  assert.deepEqual(first.body.result.newBadgeIds, ['topic-phone']);
+
+  const replay = await call('submitActivityAttempt', learner.idToken, {
+    activityId, attemptId: firstAttemptId, answers: correctAnswers,
+  });
+  assert.equal(replay.body.result.replayed, true);
+  assert.equal(replay.body.result.pointsAwarded, 50);
+  assert.equal(Object.hasOwn(replay.body.result, 'correctOptionId'), false);
+
+  const originalAttempt = (await db.collection('attempts').doc(firstAttemptId).get()).data();
+  const pointsBeforeCrossActivityRetry = (await db.collection('users').doc(learner.localId).get()).data().totalPoints;
+  const crossActivityRetry = await call('submitActivityAttempt', learner.idToken, {
+    activityId: `other-activity-${suffix}`, attemptId: firstAttemptId, answers: correctAnswers,
+  });
+  assert.equal(crossActivityRetry.body.error.status, 'FAILED_PRECONDITION');
+  assert.match(crossActivityRetry.body.error.message, /different activity/i);
+  const attemptAfterCrossActivityRetry = (await db.collection('attempts').doc(firstAttemptId).get()).data();
+  assert.equal(attemptAfterCrossActivityRetry.activityId, originalAttempt.activityId);
+  assert.equal(attemptAfterCrossActivityRetry.score, originalAttempt.score);
+  assert.equal(attemptAfterCrossActivityRetry.pointsAwarded, originalAttempt.pointsAwarded);
+  assert.deepEqual(attemptAfterCrossActivityRetry.answerResults, originalAttempt.answerResults);
+  assert.equal((await db.collection('users').doc(learner.localId).get()).data().totalPoints, pointsBeforeCrossActivityRetry);
+
+  const changedRetry = await call('submitActivityAttempt', learner.idToken, {
+    activityId, attemptId: firstAttemptId,
+    answers: questionIds.map((questionId, index) => ({ questionId, selectedOptionId: optionIds[index][1] })),
+  });
+  assert.equal(changedRetry.body.error.status, 'FAILED_PRECONDITION');
+
+  const concurrent = await Promise.all(['left', 'right'].map((label) => call('submitActivityAttempt', learner.idToken, {
+    activityId, attemptId: `attempt-${suffix}-${label}`, answers: correctAnswers,
+  })));
+  assert.deepEqual(concurrent.map((item) => item.body.result.pointsAwarded).sort(), [0, 0]);
+  assert.equal((await db.collection('users').doc(learner.localId).get()).data().totalPoints, 50);
+  assert.equal((await db.collection('userBadges').where('userId', '==', learner.localId).get()).size, 1);
+
+  const practiceLearner = await createLearner();
+  const allWrong = questionIds.map((questionId, index) => ({ questionId, selectedOptionId: optionIds[index][1] }));
+  const wrongFirstAttempt = await call('submitActivityAttempt', practiceLearner.idToken, {
+    activityId, attemptId: `attempt-wrong-${suffix}`, answers: allWrong,
+  });
+  assert.equal(wrongFirstAttempt.body.result.score, 0);
+  assert.equal(wrongFirstAttempt.body.result.pointsAwarded, 20);
+  assert.equal(wrongFirstAttempt.body.result.totalPoints, 20);
+
+  const malformed = await call('submitActivityAttempt', learner.idToken, {
+    activityId, attemptId: `attempt-bad-${suffix}`,
+    answers: [correctAnswers[0], correctAnswers[0], correctAnswers[2]],
+  });
+  assert.equal(malformed.body.error.status, 'INVALID_ARGUMENT');
+
+  const invalidOption = await call('submitActivityAttempt', learner.idToken, {
+    activityId, attemptId: `attempt-invalid-option-${suffix}`,
+    answers: [{ ...correctAnswers[0], selectedOptionId: `not-an-option-${suffix}` }, ...correctAnswers.slice(1)],
+  });
+  assert.equal(invalidOption.body.error.status, 'INVALID_ARGUMENT');
+
+  await db.collection('activities').doc(activityId).update({ status: 'available' });
+  const unpublished = await call('submitActivityAttempt', learner.idToken, {
+    activityId, attemptId: `attempt-unpublished-${suffix}`, answers: correctAnswers,
+  });
+  assert.equal(unpublished.body.error.status, 'FAILED_PRECONDITION');
+  await db.collection('activities').doc(activityId).update({ status: 'published' });
+
+  const noProfile = await createLearner(false);
+  const missingProfile = await call('submitActivityAttempt', noProfile.idToken, {
+    activityId, attemptId: `attempt-no-profile-${suffix}`, answers: correctAnswers,
+  });
+  assert.equal(missingProfile.body.error.status, 'FAILED_PRECONDITION');
+  assert.match(missingProfile.body.error.message, /profile is missing/i);
+
+  const anonymous = await call('submitActivityAttempt', null, {
+    activityId, attemptId: `attempt-anon-${suffix}`, answers: correctAnswers,
+  });
+  assert.equal(anonymous.body.error.status, 'UNAUTHENTICATED');
+});

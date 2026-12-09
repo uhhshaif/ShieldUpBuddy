@@ -1,0 +1,858 @@
+{
+  "topics": [
+    {
+      "id": "phone",
+      "title": "Phone Call and Impersonation Scams",
+      "description": "Learn what to do when a caller pretends to be from a bank or authority.",
+      "learningObjectives": [
+        "Recognise callers who pretend to represent a bank or authority.",
+        "Identify pressure and requests for private account information.",
+        "End an unexpected call and verify claims using official contact details."
+      ],
+      "educationalContent": [
+        {
+          "heading": "Pause when a caller creates pressure",
+          "text": "A caller may claim to be from a bank, police department or government office. A demand to act at once, keep the call secret or move money is a warning sign."
+        },
+        {
+          "heading": "Keep private information private",
+          "text": "Do not tell an unexpected caller your password, one-time code (OTP), card details or banking information. Caller ID can be misleading, so it does not prove who is calling."
+        },
+        {
+          "heading": "Check through a trusted route",
+          "text": "End the call. Find the organisation’s official number from a bank card, statement or official website and contact it yourself. Ask someone you trust for help if you feel unsure."
+        },
+        {
+          "heading": "If you have already shared details or sent money",
+          "text": "Contact your bank promptly through its official app or a number you already trust, such as the number on your bank card. Ask what to do next. You are not to blame for being targeted. Getting money back is not guaranteed."
+        }
+      ],
+      "keyTakeaways": [
+        "Unexpected pressure is a reason to pause.",
+        "Never share passwords or OTPs with a caller.",
+        "End the call and verify using an official number."
+      ],
+      "activities": [
+        {
+          "id": "phone-call-quiz",
+          "title": "Practise what you learned",
+          "type": "scenario-quiz",
+          "difficulty": "beginner",
+          "status": "available",
+          "scenario": "A fictional caller says they represent a bank and asks the learner to act quickly.",
+          "questionIds": [
+            "phone-q1",
+            "phone-q2",
+            "phone-q3"
+          ],
+          "questions": [
+            {
+              "id": "phone-q1",
+              "prompt": "A caller asks for your password or one-time code. What should you do?",
+              "options": [
+                {
+                  "id": "share-to-help",
+                  "text": "Share it so the caller can help"
+                },
+                {
+                  "id": "end-and-protect",
+                  "text": "End the call and never share your password or one-time code"
+                },
+                {
+                  "id": "share-code",
+                  "text": "Share only the one-time code"
+                },
+                {
+                  "id": "ask-for-proof",
+                  "text": "Ask the caller to prove it, then share the code"
+                }
+              ],
+              "explanation": "Keep passwords and one-time codes private. End the call. Your bank will not need you to tell these codes to a caller.",
+              "scenario": "“I am calling from your bank. Please tell me your password so I can protect your account.”"
+            },
+            {
+              "id": "phone-q2",
+              "prompt": "A caller says they are from your bank. How can you check?",
+              "options": [
+                {
+                  "id": "ask-proof",
+                  "text": "Ask the caller to prove it, then follow their instructions"
+                },
+                {
+                  "id": "call-display",
+                  "text": "Call the number shown on your phone"
+                },
+                {
+                  "id": "official-number",
+                  "text": "End the call and contact the bank using its official number"
+                },
+                {
+                  "id": "share-details",
+                  "text": "Share a small amount of information to check"
+                }
+              ],
+              "explanation": "End the call first. Use the number on your bank card, statement or official website. Do not rely on a number given by the caller.",
+              "scenario": "“I am from your bank. There is a problem with your account. Please follow my instructions.”"
+            },
+            {
+              "id": "phone-q3",
+              "prompt": "A caller says you must act now or your money will be lost. What should you do?",
+              "options": [
+                {
+                  "id": "pause-verify",
+                  "text": "Pause, end the call and check with your bank using its official number"
+                },
+                {
+                  "id": "act-quickly",
+                  "text": "Do what the caller says quickly"
+                },
+                {
+                  "id": "give-details",
+                  "text": "Give the caller your details so they can fix it"
+                },
+                {
+                  "id": "stay-on-call",
+                  "text": "Stay on the call while asking a friend what to do"
+                }
+              ],
+              "explanation": "Scammers may try to make you panic. Take your time, end the call and verify the claim using official contact information before doing anything.",
+              "scenario": "“You must move your money right now. Do not hang up, or you will lose everything.”"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phishing",
+      "title": "Phishing Messages and Fake Links",
+      "description": "Spot suspicious SMS, WhatsApp messages, emails and links.",
+      "learningObjectives": [
+        "Notice unusual sender details and unexpected links.",
+        "Recognise messages that use fear or urgency.",
+        "Verify a message without using its links or phone numbers."
+      ],
+      "educationalContent": [
+        {
+          "heading": "Check the sender and message",
+          "text": "A message can pretend to come from a delivery service, bank or government office. Unexpected warnings, spelling oddities, unfamiliar senders and requests to act quickly deserve care."
+        },
+        {
+          "heading": "Treat links with care",
+          "text": "A link in an SMS, WhatsApp message or email may lead to a fake page that asks for login or payment details. Do not open unexpected links or install files from a message."
+        },
+        {
+          "heading": "Verify separately",
+          "text": "Open the organisation’s official app or type its known website address yourself. You can also use a contact number from an official source. Do not reply with passwords or OTPs."
+        },
+        {
+          "heading": "If you have already shared details",
+          "text": "If you entered a password or payment details, contact that service through its official app or website. If you shared bank details or sent money, contact your bank promptly through a verified official channel. You are not to blame. Getting money back is not guaranteed."
+        }
+      ],
+      "keyTakeaways": [
+        "Unexpected links can lead to fake pages.",
+        "Urgent warnings do not prove a message is genuine.",
+        "Verify through an official app, website or contact number."
+      ],
+      "activities": [
+        {
+          "id": "phishing-quiz",
+          "title": "Practise what you learned",
+          "type": "scenario-quiz",
+          "difficulty": "beginner",
+          "status": "available",
+          "scenario": "A fictional message claims that a delivery cannot be completed and includes a link.",
+          "questionIds": [
+            "phish-q1",
+            "phish-q2",
+            "phish-q3"
+          ],
+          "questions": [
+            {
+              "id": "phish-q1",
+              "prompt": "An unexpected SMS says a parcel is waiting and asks you to open a link. What is safest?",
+              "options": [
+                {
+                  "id": "open-link",
+                  "text": "Open the link to see the parcel details"
+                },
+                {
+                  "id": "reply-details",
+                  "text": "Reply with your address and account details"
+                },
+                {
+                  "id": "official-check",
+                  "text": "Do not use the link; check the delivery through the official app or website"
+                },
+                {
+                  "id": "forward-link",
+                  "text": "Forward the link to friends to ask if it is real"
+                }
+              ],
+              "explanation": "Use the delivery service’s official app or website that you open yourself. A link in an unexpected message may lead to a fake page.",
+              "scenario": "“Delivery failed. Pay a small fee now to receive your parcel: example.invalid/track”"
+            },
+            {
+              "id": "phish-q2",
+              "prompt": "A WhatsApp message says your account will be closed in ten minutes unless you sign in through its link. What should you do?",
+              "options": [
+                {
+                  "id": "sign-in-link",
+                  "text": "Sign in through the message link"
+                },
+                {
+                  "id": "pause-app",
+                  "text": "Ignore the link and check your account through its official app or website"
+                },
+                {
+                  "id": "send-otp",
+                  "text": "Send the sender an OTP to keep the account open"
+                },
+                {
+                  "id": "reply-urgent",
+                  "text": "Reply and ask the sender to confirm the warning"
+                }
+              ],
+              "explanation": "Urgency is a common pressure tactic. Check account notices through the organisation’s official app or website, not through the message link.",
+              "scenario": "“Your account will close in ten minutes. Sign in here to stop it.”"
+            },
+            {
+              "id": "phish-q3",
+              "prompt": "A message claims to be from a delivery company, but the sender and link look unfamiliar. How can you verify it?",
+              "options": [
+                {
+                  "id": "use-message-number",
+                  "text": "Call the phone number in the message"
+                },
+                {
+                  "id": "open-attachment",
+                  "text": "Open its attachment to see more information"
+                },
+                {
+                  "id": "enter-password",
+                  "text": "Enter your password to confirm the delivery"
+                },
+                {
+                  "id": "find-official-source",
+                  "text": "Find the company’s official contact details independently"
+                }
+              ],
+              "explanation": "Find the company’s contact information yourself from a trusted source. Do not rely on links, numbers or attachments in a suspicious message.",
+              "scenario": "“A fictional delivery notice comes from an unfamiliar sender and contains a shortened link.”"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shopping",
+      "title": "Online Shopping Scams",
+      "description": "Check sellers and payment requests before buying online.",
+      "learningObjectives": [
+        "Notice offers that seem unusually attractive.",
+        "Check seller history and product details.",
+        "Keep payments and messages within trusted platform processes."
+      ],
+      "educationalContent": [
+        {
+          "heading": "Look beyond the price",
+          "text": "A very low price, pressure to pay immediately or a seller with little history may be warning signs. Product photos and reviews can be copied, so check more than one detail."
+        },
+        {
+          "heading": "Use the platform’s safeguards",
+          "text": "Keep messages and payment within the marketplace’s official process. A seller who asks you to transfer money privately may remove protections offered by the platform."
+        },
+        {
+          "heading": "Pause before paying",
+          "text": "Review the seller profile, product description, delivery terms and payment details. If something feels wrong, do not pay. Use the platform’s support route to ask for help."
+        },
+        {
+          "heading": "If you have already paid",
+          "text": "Contact your bank promptly through a verified official channel and ask what to do next. Contact the marketplace through its official app or website too. You are not to blame. Getting money back is not guaranteed."
+        }
+      ],
+      "keyTakeaways": [
+        "A very low price is not proof of a good deal.",
+        "Check seller history and transaction details.",
+        "Avoid payment outside the trusted platform process."
+      ],
+      "activities": [
+        {
+          "id": "shopping-quiz",
+          "title": "Practise what you learned",
+          "type": "scenario-quiz",
+          "difficulty": "beginner",
+          "status": "available",
+          "scenario": "A fictional marketplace seller advertises a popular item at an unusually low price.",
+          "questionIds": [
+            "shop-q1",
+            "shop-q2",
+            "shop-q3"
+          ],
+          "questions": [
+            {
+              "id": "shop-q1",
+              "prompt": "A seller offers a popular phone at a price far below other listings. What is a safer first step?",
+              "options": [
+                {
+                  "id": "pay-now",
+                  "text": "Pay quickly before the offer ends"
+                },
+                {
+                  "id": "check-seller",
+                  "text": "Check seller history, reviews and listing details"
+                },
+                {
+                  "id": "send-deposit",
+                  "text": "Send a deposit to reserve it outside the marketplace"
+                },
+                {
+                  "id": "share-card",
+                  "text": "Send card details to ask the seller to hold it"
+                }
+              ],
+              "explanation": "Check the seller’s history, listing details and platform feedback. A very low price and pressure to act quickly can be warning signs.",
+              "scenario": "A fictional marketplace listing offers a new phone for much less than similar listings."
+            },
+            {
+              "id": "shop-q2",
+              "prompt": "A seller asks you to pay by a private bank transfer instead of the marketplace checkout. What should you do?",
+              "options": [
+                {
+                  "id": "transfer-now",
+                  "text": "Transfer the money so the seller can ship sooner"
+                },
+                {
+                  "id": "share-otp",
+                  "text": "Send an OTP to confirm the transfer"
+                },
+                {
+                  "id": "platform-payment",
+                  "text": "Use only the marketplace’s trusted payment process or stop the purchase"
+                },
+                {
+                  "id": "pay-friend",
+                  "text": "Ask a friend to transfer the money for you"
+                }
+              ],
+              "explanation": "Keeping payment in the platform’s official process may preserve its buyer protections. A private transfer can be difficult to reverse or dispute.",
+              "scenario": "A fictional seller says the marketplace checkout is “broken” and requests a direct transfer."
+            },
+            {
+              "id": "shop-q3",
+              "prompt": "Before buying from an unfamiliar online seller, which details should you check?",
+              "options": [
+                {
+                  "id": "seller-and-terms",
+                  "text": "Seller history, product details, delivery terms and payment method"
+                },
+                {
+                  "id": "photo-only",
+                  "text": "Only the product photo"
+                },
+                {
+                  "id": "seller-promise",
+                  "text": "Only the seller’s promise that the item is genuine"
+                },
+                {
+                  "id": "countdown",
+                  "text": "Only how much time remains on the offer"
+                }
+              ],
+              "explanation": "Review several details, including seller history and transaction terms. Photos or promises alone do not show that a seller is reliable.",
+              "scenario": "A fictional seller has few reviews and gives little information about delivery or returns."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "relationship",
+      "title": "Love and Relationship Scams",
+      "description": "Recognise online relationships that lead to requests for money.",
+      "learningObjectives": [
+        "Recognise pressure or secrecy in an online relationship.",
+        "Pause when a new contact asks for money or financial help.",
+        "Seek trusted advice and verify claims independently."
+      ],
+      "educationalContent": [
+        {
+          "heading": "Trust should not require secrecy",
+          "text": "A person online may build a close relationship over time and later describe an emergency, travel problem or other reason for needing money. Strong feelings can make it harder to pause."
+        },
+        {
+          "heading": "Be careful with money requests",
+          "text": "Do not send money, gift cards, account access or identity documents to someone you have not safely verified. Requests to keep a transfer secret are a serious warning sign."
+        },
+        {
+          "heading": "Take time and ask for support",
+          "text": "Discuss the situation with someone you trust. Keep messages, stop contact if you feel pressured and use the platform’s reporting tools. You do not need to make a quick decision."
+        },
+        {
+          "heading": "If you have already sent money",
+          "text": "Contact your bank promptly through a verified official channel. Do not send more money to someone who promises to recover it. Ask someone you trust for help. You are not to blame, and getting money back is not guaranteed."
+        }
+      ],
+      "keyTakeaways": [
+        "A close online connection does not verify someone’s identity.",
+        "Do not send money because of pressure or secrecy.",
+        "Ask a trusted person for advice before acting."
+      ],
+      "activities": [
+        {
+          "id": "relationship-quiz",
+          "title": "Practise what you learned",
+          "type": "scenario-quiz",
+          "difficulty": "beginner",
+          "status": "available",
+          "scenario": "A fictional online contact asks for urgent help and says the request must remain secret.",
+          "questionIds": [
+            "love-q1",
+            "love-q2",
+            "love-q3"
+          ],
+          "questions": [
+            {
+              "id": "love-q1",
+              "prompt": "An online contact you have never met asks for money for an urgent problem. What is safest?",
+              "options": [
+                {
+                  "id": "send-money",
+                  "text": "Send the money to show that you care"
+                },
+                {
+                  "id": "borrow-first",
+                  "text": "Borrow money and send it before asking questions"
+                },
+                {
+                  "id": "pause-advice",
+                  "text": "Pause, do not send money and discuss it with someone you trust"
+                },
+                {
+                  "id": "share-account",
+                  "text": "Share account access so they can solve the problem"
+                }
+              ],
+              "explanation": "Pause before sending money. A trusted person can help you think through the request without pressure.",
+              "scenario": "A fictional online friend says they are stranded and need money today."
+            },
+            {
+              "id": "love-q2",
+              "prompt": "A person you met online asks you to keep a money request secret from your family. What is a warning sign?",
+              "options": [
+                {
+                  "id": "secrecy-pressure",
+                  "text": "The request for secrecy and money is a warning sign"
+                },
+                {
+                  "id": "proof-of-love",
+                  "text": "It proves that the relationship is important"
+                },
+                {
+                  "id": "safe-transfer",
+                  "text": "It means the transfer will be safe"
+                },
+                {
+                  "id": "nothing-wrong",
+                  "text": "It is normal, so there is no need to check"
+                }
+              ],
+              "explanation": "Requests for secrecy can stop you from getting advice. Do not send money under pressure; speak with someone you trust.",
+              "scenario": "A fictional online contact says not to tell anyone about a planned transfer."
+            },
+            {
+              "id": "love-q3",
+              "prompt": "How can you respond to an online person whose identity or story you are unsure about?",
+              "options": [
+                {
+                  "id": "send-documents",
+                  "text": "Send identity documents to build trust"
+                },
+                {
+                  "id": "verify-and-advice",
+                  "text": "Take time, seek trusted advice and use safe independent ways to verify"
+                },
+                {
+                  "id": "pay-small-amount",
+                  "text": "Send a small amount first as a test"
+                },
+                {
+                  "id": "share-otp",
+                  "text": "Share an OTP to confirm your identity"
+                }
+              ],
+              "explanation": "Take time and ask for trusted advice. Do not send money, identity documents or one-time codes to prove trust.",
+              "scenario": "A fictional contact avoids ordinary video calls and asks for help paying a fee."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "investment",
+      "title": "Investment and Loan Scams",
+      "description": "Be cautious of offers promising easy money or quick loans.",
+      "learningObjectives": [
+        "Identify promises of unusually high or guaranteed returns.",
+        "Recognise pressure and upfront-fee requests.",
+        "Check offers through official independent sources before deciding."
+      ],
+      "educationalContent": [
+        {
+          "heading": "Be cautious of high returns promised with little or no risk",
+          "text": "An unusually high return promised with little or no risk is a warning sign. A professional-looking message or chart does not prove that an investment is genuine. Check the offer independently before deciding."
+        },
+        {
+          "heading": "Watch for pressure and fees",
+          "text": "Be cautious if someone urges you to invest today, asks you to recruit others, or requests a fee before a loan is released. Do not send money to unlock promised money."
+        },
+        {
+          "heading": "Check independently",
+          "text": "Pause and ask a trusted person. Check the company and offer using official sources, not links or contact details supplied by the promoter. Do not share financial or account details."
+        },
+        {
+          "heading": "If you have already sent money",
+          "text": "Contact your bank promptly through a verified official channel. Check any request for extra fees independently before paying. You are not to blame. Getting money back is not guaranteed."
+        }
+      ],
+      "keyTakeaways": [
+        "High guaranteed returns with little risk are a warning sign.",
+        "Pressure to decide quickly is a reason to pause.",
+        "Check an offer independently before sharing details or money."
+      ],
+      "activities": [
+        {
+          "id": "investment-quiz",
+          "title": "Practise what you learned",
+          "type": "scenario-quiz",
+          "difficulty": "beginner",
+          "status": "available",
+          "scenario": "A fictional online promoter promises a guaranteed return and says the offer ends today.",
+          "questionIds": [
+            "invest-q1",
+            "invest-q2",
+            "invest-q3"
+          ],
+          "questions": [
+            {
+              "id": "invest-q1",
+              "prompt": "A message promises a very high return with no risk. What should you do?",
+              "options": [
+                {
+                  "id": "invest-fast",
+                  "text": "Invest quickly before the offer ends"
+                },
+                {
+                  "id": "recruit",
+                  "text": "Invite friends so you can earn more"
+                },
+                {
+                  "id": "pause-check",
+                  "text": "Pause and check the offer through independent official sources"
+                },
+                {
+                  "id": "send-details",
+                  "text": "Send account details to receive the returns"
+                }
+              ],
+              "explanation": "High returns described as guaranteed with little or no risk are warning signs. Check independently and do not rush.",
+              "scenario": "A fictional promoter promises to double savings in a short time with no risk."
+            },
+            {
+              "id": "invest-q2",
+              "prompt": "A loan offer asks for an upfront fee before any loan is approved. What is a safer response?",
+              "options": [
+                {
+                  "id": "pay-fee",
+                  "text": "Pay the fee so the loan can be released"
+                },
+                {
+                  "id": "borrow-fee",
+                  "text": "Borrow money to pay the fee today"
+                },
+                {
+                  "id": "share-otp",
+                  "text": "Share an OTP so the lender can verify you"
+                },
+                {
+                  "id": "stop-and-check",
+                  "text": "Do not pay yet; independently check the lender and offer"
+                }
+              ],
+              "explanation": "An upfront fee and pressure to pay can be warning signs, but a fee alone does not prove fraud. Check the lender and offer independently before paying. Do not share codes or financial details.",
+              "scenario": "A fictional loan message says a “processing fee” must be paid immediately."
+            },
+            {
+              "id": "invest-q3",
+              "prompt": "A promoter says you must decide now and should not ask anyone else. What should you do?",
+              "options": [
+                {
+                  "id": "decide-now",
+                  "text": "Agree now to avoid losing the offer"
+                },
+                {
+                  "id": "pause-advice",
+                  "text": "Take time and ask a trusted person to review it"
+                },
+                {
+                  "id": "send-id",
+                  "text": "Send identity documents to reserve a place"
+                },
+                {
+                  "id": "borrow-invest",
+                  "text": "Borrow money so you can join immediately"
+                }
+              ],
+              "explanation": "Pressure to act quickly and avoid advice is a warning sign. Take time to check the offer with a trusted person.",
+              "scenario": "A fictional investment group says the offer is secret and closes in one hour."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "family",
+      "title": "Family Emergency Scams",
+      "description": "Pause and check urgent messages asking for help or money.",
+      "learningObjectives": [
+        "Recognise unexpected emergency messages and unusual requests.",
+        "Avoid rushing to transfer money or reveal private details.",
+        "Verify the situation through a known contact method."
+      ],
+      "educationalContent": [
+        {
+          "heading": "Urgency can make a message feel real",
+          "text": "A message may pretend to come from a relative using a new number and describe an accident, lost phone or emergency. It may ask you not to call because there is no time."
+        },
+        {
+          "heading": "Verify before helping",
+          "text": "Do not rely only on the message or voice. Contact the family member using a number you already know, or check with another trusted family member."
+        },
+        {
+          "heading": "Do not send money under pressure",
+          "text": "Pause before making a transfer or sharing a code. A genuine emergency can still be checked. Ask simple questions and use a separate, known way to confirm."
+        },
+        {
+          "heading": "If you have already sent money",
+          "text": "Contact your bank promptly through a verified official channel. Tell someone you trust and check the story using a known contact method. You are not to blame. Getting money back is not guaranteed."
+        }
+      ],
+      "keyTakeaways": [
+        "An urgent message may be impersonation.",
+        "Call a known number or another trusted family member.",
+        "Verify before sending money or sharing information."
+      ],
+      "activities": [
+        {
+          "id": "family-quiz",
+          "title": "Practise what you learned",
+          "type": "scenario-quiz",
+          "difficulty": "beginner",
+          "status": "available",
+          "scenario": "A fictional message from a new number claims that a relative needs money urgently.",
+          "questionIds": [
+            "family-q1",
+            "family-q2",
+            "family-q3"
+          ],
+          "questions": [
+            {
+              "id": "family-q1",
+              "prompt": "A message from an unknown number says it is your grandchild and urgently needs money. What should you do first?",
+              "options": [
+                {
+                  "id": "transfer-now",
+                  "text": "Send money to help straight away"
+                },
+                {
+                  "id": "known-number",
+                  "text": "Call your grandchild using a number you already know"
+                },
+                {
+                  "id": "ask-for-otp",
+                  "text": "Ask for an OTP to prove who they are"
+                },
+                {
+                  "id": "keep-secret",
+                  "text": "Keep it secret and follow the message instructions"
+                }
+              ],
+              "explanation": "Use a known number or another trusted family member to check. A new number and urgent money request should be verified first.",
+              "scenario": "A fictional message from a new number says, “Grandma, I lost my phone. Please send help now.”"
+            },
+            {
+              "id": "family-q2",
+              "prompt": "The sender says there is no time to call and asks you to keep the emergency secret. What is safest?",
+              "options": [
+                {
+                  "id": "obey-secret",
+                  "text": "Follow the instructions because it sounds urgent"
+                },
+                {
+                  "id": "send-small",
+                  "text": "Send a small amount first"
+                },
+                {
+                  "id": "verify-separately",
+                  "text": "Pause and verify through a known contact method"
+                },
+                {
+                  "id": "share-code",
+                  "text": "Share a code so they can prove their identity"
+                }
+              ],
+              "explanation": "Urgency and secrecy can stop you from checking. Use a separate known way to contact the family member before taking action.",
+              "scenario": "A fictional sender says a relative is in trouble and tells you not to call anyone."
+            },
+            {
+              "id": "family-q3",
+              "prompt": "You cannot reach the family member using the first known number. What could you do next?",
+              "options": [
+                {
+                  "id": "give-up",
+                  "text": "Assume the message is genuine and transfer money"
+                },
+                {
+                  "id": "send-details",
+                  "text": "Ask the sender for your banking information"
+                },
+                {
+                  "id": "share-otp",
+                  "text": "Share an OTP to help resolve the emergency"
+                },
+                {
+                  "id": "other-contact",
+                  "text": "Contact another trusted family member or known contact"
+                }
+              ],
+              "explanation": "Try another trusted contact who can help verify the situation. Do not send money or codes based only on the message.",
+              "scenario": "A fictional family member does not answer the first call, and the new-number sender keeps asking for money."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "passwords",
+      "title": "Weak Passwords and Account Safety",
+      "description": "Protect your accounts with safer passwords and sign-in habits.",
+      "learningObjectives": [
+        "Understand why password reuse and predictable passwords are risky.",
+        "Keep passwords and OTPs private.",
+        "Use safer sign-in options and account recovery practices."
+      ],
+      "educationalContent": [
+        {
+          "heading": "Use a different password for each account",
+          "text": "If one service is affected, a reused password could put other accounts at risk. Avoid easy-to-guess choices such as a name, birthday or simple number pattern."
+        },
+        {
+          "heading": "Keep passwords and codes private",
+          "text": "Never tell a person your password or OTP, even if they claim to be support staff. A real service should not ask you to read a sign-in code to an unexpected caller or message."
+        },
+        {
+          "heading": "Add protection where available",
+          "text": "Use a long, unique password that is hard to guess. A trusted password manager is an app that stores your passwords, so you do not have to remember each one. Turn on multi-factor authentication (MFA) when available. This adds an extra sign-in check, such as approving a prompt on your device. Keep your recovery phone number and email up to date. If you lose access, use the service’s official app or website to follow its account recovery steps."
+        },
+        {
+          "heading": "If you have already shared a password",
+          "text": "Change it using the service’s official app or website. If you shared bank details or sent money, contact your bank promptly through a verified official channel. You are not to blame. Ask someone you trust for help. Getting money back is not guaranteed."
+        }
+      ],
+      "keyTakeaways": [
+        "Use a unique password for each account.",
+        "Never share an OTP or password.",
+        "Use multi-factor authentication when available."
+      ],
+      "activities": [
+        {
+          "id": "password-safety-quiz",
+          "title": "Practise what you learned",
+          "type": "scenario-quiz",
+          "difficulty": "beginner",
+          "status": "available",
+          "scenario": "A fictional message claims to be account support and asks for a one-time sign-in code.",
+          "questionIds": [
+            "password-q1",
+            "password-q2",
+            "password-q3"
+          ],
+          "questions": [
+            {
+              "id": "password-q1",
+              "prompt": "A caller says they are support staff and asks you to read out an OTP. What should you do?",
+              "options": [
+                {
+                  "id": "read-code",
+                  "text": "Read it so they can secure your account"
+                },
+                {
+                  "id": "message-code",
+                  "text": "Send the code by message instead"
+                },
+                {
+                  "id": "keep-private",
+                  "text": "Keep the code private and end the unexpected contact"
+                },
+                {
+                  "id": "share-password",
+                  "text": "Share your password instead of the code"
+                }
+              ],
+              "explanation": "An OTP is meant for you to enter into a sign-in process you started. Do not tell it to a caller or message sender.",
+              "scenario": "A fictional caller says they need an OTP to stop an account problem."
+            },
+            {
+              "id": "password-q2",
+              "prompt": "Why is it risky to use the same password for many accounts?",
+              "options": [
+                {
+                  "id": "reuse-safe",
+                  "text": "It is safe if the password is easy to remember"
+                },
+                {
+                  "id": "one-leak-many",
+                  "text": "If one account is exposed, other accounts using it may also be at risk"
+                },
+                {
+                  "id": "write-online",
+                  "text": "It is safer to post it somewhere private online"
+                },
+                {
+                  "id": "share-family",
+                  "text": "It is safe if you share it only with family"
+                }
+              ],
+              "explanation": "A reused password can put multiple accounts at risk if it is discovered. Use a different, hard-to-guess password for each account.",
+              "scenario": "A fictional learner uses one simple password for email and shopping accounts."
+            },
+            {
+              "id": "password-q3",
+              "prompt": "Which is a safer way to protect an important account?",
+              "options": [
+                {
+                  "id": "birthday-password",
+                  "text": "Use a birthday so it is easy to remember"
+                },
+                {
+                  "id": "same-password",
+                  "text": "Use the same password used everywhere else"
+                },
+                {
+                  "id": "unique-and-mfa",
+                  "text": "Use a unique, hard-to-guess password and enable extra sign-in protection when available"
+                },
+                {
+                  "id": "tell-support",
+                  "text": "Tell support your password so they can keep it safe"
+                }
+              ],
+              "explanation": "Use a unique password that is hard to guess. Multi-factor authentication adds an extra sign-in check when available.",
+              "scenario": "A fictional service offers an additional sign-in check after a password is entered."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,234 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+} = require('@firebase/rules-unit-testing');
+
+// Rules Unit Testing's authenticated and unauthenticated contexts expose
+// compat Firestore clients with emulator-auth tokens attached.
+function doc(db, ...segments) {
+  return db.doc(segments.join('/'));
+}
+
+function getDoc(reference) {
+  return reference.get();
+}
+
+function setDoc(reference, data) {
+  return reference.set(data);
+}
+
+function updateDoc(reference, data) {
+  return reference.update(data);
+}
+
+const projectId = 'demo-shieldupbuddy';
+const suffix = randomUUID();
+let testEnv;
+let fixtureIds;
+
+test.before(async () => {
+  const rules = await readFile(path.join(__dirname, '../../firestore.rules'), 'utf8');
+  testEnv = await initializeTestEnvironment({
+    projectId,
+    firestore: {
+      host: '127.0.0.1',
+      port: 8080,
+      rules,
+    },
+  });
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const adminDb = context.firestore();
+    const learnerId = `learner-a-${suffix}`;
+    const otherLearnerId = `learner-b-${suffix}`;
+    const activityId = `published-${suffix}`;
+    const draftActivityId = `draft-${suffix}`;
+    const questionId = `question-${suffix}`;
+    const keyBearingQuestionId = `question-key-bearing-${suffix}`;
+
+    await Promise.all([
+      setDoc(doc(adminDb, 'users', learnerId), {
+        displayName: 'Fictional Learner A', textSize: 'normal', totalPoints: 30,
+      }),
+      setDoc(doc(adminDb, 'users', otherLearnerId), {
+        displayName: 'Fictional Learner B', textSize: 'normal', totalPoints: 0,
+      }),
+      setDoc(doc(adminDb, 'progress', `${learnerId}_phone`), {
+        userId: learnerId, topicId: 'phone', currentLevel: 'beginner', completedActivityIds: [],
+      }),
+      setDoc(doc(adminDb, 'progress', `${otherLearnerId}_phone`), {
+        userId: otherLearnerId, topicId: 'phone', currentLevel: 'beginner', completedActivityIds: [],
+      }),
+      setDoc(doc(adminDb, 'attempts', `attempt-${suffix}`), {
+        userId: learnerId, activityId, score: 1, totalQuestions: 1, pointsAwarded: 10,
+      }),
+      setDoc(doc(adminDb, 'badges', `topic-${suffix}`), {
+        title: 'Fictional topic badge', description: 'Test fixture only.',
+      }),
+      setDoc(doc(adminDb, 'userBadges', `${learnerId}_topic-${suffix}`), {
+        userId: learnerId, badgeId: `topic-${suffix}`,
+      }),
+      setDoc(doc(adminDb, 'topics', `topic-${suffix}`), {
+        title: 'Fictional topic', active: true,
+      }),
+      setDoc(doc(adminDb, 'activities', activityId), {
+        topicId: `topic-${suffix}`, type: 'scenario-quiz', status: 'published', questionIds: [questionId, keyBearingQuestionId],
+      }),
+      setDoc(doc(adminDb, 'activities', draftActivityId), {
+        topicId: `topic-${suffix}`, type: 'scenario-quiz', status: 'available', questionIds: [questionId],
+      }),
+      setDoc(doc(adminDb, 'questions', questionId), {
+        activityId, prompt: 'Fictional test question?', options: [{ id: 'a', text: 'Option A' }],
+      }),
+      setDoc(doc(adminDb, 'questions', keyBearingQuestionId), {
+        activityId, prompt: 'Synthetic question with a forbidden field.',
+        options: [{ id: 'a', text: 'Option A' }], correctOptionId: 'a',
+      }),
+      setDoc(doc(adminDb, 'questionAnswers', questionId), { correctOptionId: 'a' }),
+    ]);
+
+    fixtureIds = { learnerId, otherLearnerId, activityId, draftActivityId, questionId, keyBearingQuestionId };
+  });
+});
+
+test.after(async () => {
+  await testEnv?.cleanup();
+});
+
+test('unauthenticated users cannot read learner profiles, progress, or attempts', async () => {
+  const db = testEnv.unauthenticatedContext().firestore();
+  const { learnerId } = fixtureIds;
+
+  await assertFails(getDoc(doc(db, 'users', learnerId)));
+  await assertFails(getDoc(doc(db, 'progress', `${learnerId}_phone`)));
+  await assertFails(getDoc(doc(db, 'attempts', `attempt-${suffix}`)));
+  await assertFails(getDoc(doc(db, 'userBadges', `${learnerId}_topic-${suffix}`)));
+});
+
+test('a learner can read their own profile and progress', async () => {
+  const { learnerId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  const profile = await assertSucceeds(getDoc(doc(db, 'users', learnerId)));
+  const progress = await assertSucceeds(getDoc(doc(db, 'progress', `${learnerId}_phone`)));
+  assert.equal(profile.data().displayName, 'Fictional Learner A');
+  assert.equal(progress.data().userId, learnerId);
+});
+
+test('a learner cannot read another user\'s progress or attempts', async () => {
+  const { learnerId, otherLearnerId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  await assertFails(getDoc(doc(db, 'progress', `${otherLearnerId}_phone`)));
+  const ownAttempt = await assertSucceeds(getDoc(doc(db, 'attempts', `attempt-${suffix}`)));
+  assert.equal(ownAttempt.data().userId, learnerId);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'attempts', `other-attempt-${suffix}`), {
+      userId: otherLearnerId, activityId: 'fictional', score: 0, totalQuestions: 1,
+    });
+  });
+  await assertFails(getDoc(doc(db, 'attempts', `other-attempt-${suffix}`)));
+});
+
+test('a client cannot modify totalPoints', async () => {
+  const { learnerId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  await assertFails(updateDoc(doc(db, 'users', learnerId), { totalPoints: 999 }));
+});
+
+test('a client cannot create or modify attempts', async () => {
+  const { learnerId, activityId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  await assertFails(setDoc(doc(db, 'attempts', `client-attempt-${suffix}`), {
+    userId: learnerId, activityId, score: 1, totalQuestions: 1, pointsAwarded: 999,
+  }));
+  await assertFails(updateDoc(doc(db, 'attempts', `attempt-${suffix}`), { pointsAwarded: 999 }));
+});
+
+test('a client cannot create or modify progress', async () => {
+  const { learnerId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  await assertFails(setDoc(doc(db, 'progress', `${learnerId}_shopping`), {
+    userId: learnerId, topicId: 'shopping', currentLevel: 'advanced', completedActivityIds: ['claimed'],
+  }));
+  await assertFails(updateDoc(doc(db, 'progress', `${learnerId}_phone`), {
+    completedActivityIds: ['claimed'],
+  }));
+});
+
+test('a client cannot read or write questionAnswers', async () => {
+  const { learnerId, questionId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  await assertFails(getDoc(doc(db, 'questionAnswers', questionId)));
+  await assertFails(setDoc(doc(db, 'questionAnswers', `client-answer-${suffix}`), { correctOptionId: 'a' }));
+  await assertFails(updateDoc(doc(db, 'questionAnswers', questionId), { correctOptionId: 'forged' }));
+});
+
+test('a client cannot create or modify earned badges', async () => {
+  const { learnerId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  await assertFails(setDoc(doc(db, 'userBadges', `${learnerId}_client-badge-${suffix}`), {
+    userId: learnerId, badgeId: 'client-badge',
+  }));
+  await assertFails(updateDoc(doc(db, 'userBadges', `${learnerId}_topic-${suffix}`), {
+    badgeId: 'forged-badge',
+  }));
+});
+
+test('learners can read active topics and published activity content', async () => {
+  const { learnerId, activityId, questionId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  await assertSucceeds(getDoc(doc(db, 'topics', `topic-${suffix}`)));
+  await assertSucceeds(getDoc(doc(db, 'activities', activityId)));
+  await assertSucceeds(getDoc(doc(db, 'questions', questionId)));
+});
+
+test('learners cannot read unpublished activities or their questions', async () => {
+  const { learnerId, draftActivityId, questionId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  await assertFails(getDoc(doc(db, 'activities', draftActivityId)));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'questions', `draft-question-${suffix}`), {
+      activityId: draftActivityId, prompt: 'Unpublished fictional question?', options: [{ id: 'a', text: 'A' }],
+    });
+  });
+  await assertFails(getDoc(doc(db, 'questions', `draft-question-${suffix}`)));
+
+  // The published question does not expose its restricted answer key either.
+  const publishedQuestion = await assertSucceeds(getDoc(doc(db, 'questions', questionId)));
+  assert.equal(Object.hasOwn(publishedQuestion.data(), 'correctOptionId'), false);
+});
+
+test('learners cannot read key-bearing questions or list the questions collection', async () => {
+  const { learnerId, activityId, keyBearingQuestionId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  await assertFails(getDoc(doc(db, 'questions', keyBearingQuestionId)));
+  await assertFails(db.collection('questions').where('activityId', '==', activityId).get());
+  await assertFails(
+    db.collection('questions')
+      .where('activityId', '==', activityId)
+      .where('prompt', '==', 'Fictional test question?')
+      .get(),
+  );
+  await assertFails(
+    db.collection('questions')
+      .where('activityId', '==', activityId)
+      .where('correctOptionId', '==', 'a')
+      .get(),
+  );
+});

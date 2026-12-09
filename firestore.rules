@@ -1,0 +1,102 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owns(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function validTextSize(value) {
+      return value in ['normal', 'large', 'extra'];
+    }
+
+    function publishedActivity(activityId) {
+      let activityPath = /databases/$(database)/documents/activities/$(activityId);
+      return exists(activityPath) && get(activityPath).data.status == 'published';
+    }
+
+    match /users/{uid} {
+      allow read: if owns(uid);
+
+      // Registration may create the existing profile shape, but only with
+      // zero points. Reward totals are owned by trusted backend code.
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasAll(['displayName', 'textSize', 'totalPoints', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'textSize', 'totalPoints', 'createdAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 60
+        && validTextSize(request.resource.data.textSize)
+        && request.resource.data.totalPoints is int
+        && request.resource.data.totalPoints == 0
+        && request.resource.data.createdAt == request.time;
+
+      // Allow profile preferences to change without allowing reward fields,
+      // identity, or creation timestamps to be changed by the client.
+      allow update: if owns(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'textSize'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 60
+        && validTextSize(request.resource.data.textSize);
+
+      allow delete: if false;
+    }
+
+    match /topics/{topicId} {
+      allow read: if signedIn() && resource.data.active == true;
+      allow write: if false;
+    }
+
+    match /activities/{activityId} {
+      allow read: if signedIn() && resource.data.status == 'published';
+      allow write: if false;
+    }
+
+    // Public question documents must contain only learner-facing content.
+    // Firestore rules cannot hide selected fields from a readable document.
+    match /questions/{questionId} {
+      allow get: if signedIn()
+        && resource.data.activityId is string
+        && !resource.data.keys().hasAny(['correctOptionId'])
+        && publishedActivity(resource.data.activityId);
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // Additional restricted collection for answer keys. Trusted Admin SDK
+    // Functions can read it; learner clients cannot.
+    match /questionAnswers/{questionId} {
+      allow read, write: if false;
+    }
+
+    match /progress/{progressId} {
+      allow read: if owns(resource.data.userId);
+      allow write: if false;
+    }
+
+    match /attempts/{attemptId} {
+      allow read: if owns(resource.data.userId);
+      allow write: if false;
+    }
+
+    match /badges/{badgeId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /userBadges/{userBadgeId} {
+      allow read: if owns(resource.data.userId);
+      allow write: if false;
+    }
+
+    // Deny all collections not explicitly listed above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

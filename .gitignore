@@ -1,6 +1,11 @@
 node_modules/
 dist/
+functions/lib/
 .env
 .env.*
 !.env.example
 .DS_Store
+
+# Firebase debug logs
+*-debug.log
+*.log

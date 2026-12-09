@@ -1,0 +1,43 @@
+export const REQUIRED_TOPIC_IDS = [
+  'phone',
+  'phishing',
+  'shopping',
+  'relationship',
+  'investment',
+  'family',
+  'passwords',
+] as const;
+
+export interface RewardCalculation {
+  score: number;
+  totalQuestions: number;
+  pointsAwarded: number;
+  completionBonus: number;
+  firstCompletion: boolean;
+}
+
+export function calculateActivityReward(
+  correctAnswers: number,
+  totalQuestions: number,
+  activityType: string,
+  alreadyCompleted: boolean,
+): RewardCalculation {
+  if (!Number.isInteger(correctAnswers) || !Number.isInteger(totalQuestions)) {
+    throw new TypeError('Answer counts must be integers.');
+  }
+  if (totalQuestions < 1 || correctAnswers < 0 || correctAnswers > totalQuestions) {
+    throw new RangeError('Answer counts are outside the valid range.');
+  }
+
+  const firstCompletion = !alreadyCompleted;
+  const completionBonus = firstCompletion && ['scenario', 'scenario-quiz'].includes(activityType) ? 20 : 0;
+  const answerPoints = firstCompletion ? correctAnswers * 10 : 0;
+
+  return {
+    score: correctAnswers,
+    totalQuestions,
+    pointsAwarded: answerPoints + completionBonus,
+    completionBonus,
+    firstCompletion,
+  };
+}

@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test test/questionValidation.test.mjs",
+    "test:emulator": "node --test test/learning.emulator.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
