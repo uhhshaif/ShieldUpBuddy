@@ -68,6 +68,9 @@ test.before(async () => {
       setDoc(doc(adminDb, 'attempts', `attempt-${suffix}`), {
         userId: learnerId, activityId, score: 1, totalQuestions: 1, pointsAwarded: 10,
       }),
+      setDoc(doc(adminDb, 'attemptDetails', `attempt-${suffix}`), {
+        userId: learnerId, activityId, answerResults: [{ questionId, selectedOptionId: 'a', isCorrect: true }],
+      }),
       setDoc(doc(adminDb, 'badges', `topic-${suffix}`), {
         title: 'Fictional topic badge', description: 'Test fixture only.',
       }),
@@ -108,6 +111,7 @@ test('unauthenticated users cannot read learner profiles, progress, or attempts'
   await assertFails(getDoc(doc(db, 'users', learnerId)));
   await assertFails(getDoc(doc(db, 'progress', `${learnerId}_phone`)));
   await assertFails(getDoc(doc(db, 'attempts', `attempt-${suffix}`)));
+  await assertFails(getDoc(doc(db, 'attemptDetails', `attempt-${suffix}`)));
   await assertFails(getDoc(doc(db, 'userBadges', `${learnerId}_topic-${suffix}`)));
 });
 
@@ -211,6 +215,12 @@ test('a learner cannot access backend answer-check rate-limit records', async ()
   const db = testEnv.authenticatedContext(fixtureIds.learnerId).firestore();
   await assertFails(getDoc(doc(db, 'answerCheckWindows', fixtureIds.learnerId)));
   await assertFails(setDoc(doc(db, 'answerCheckWindows', fixtureIds.learnerId), { count: 999 }));
+});
+
+test('a learner cannot read or write private attempt replay details', async () => {
+  const db = testEnv.authenticatedContext(fixtureIds.learnerId).firestore();
+  await assertFails(getDoc(doc(db, 'attemptDetails', `attempt-${suffix}`)));
+  await assertFails(setDoc(doc(db, 'attemptDetails', `forged-${suffix}`), { answerResults: [] }));
 });
 
 test('learners can read active topics and published activity content', async () => {

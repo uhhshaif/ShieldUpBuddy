@@ -84,6 +84,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Submitted option selections and per-question correctness are used only
+    // by trusted Functions for attempt replay validation.
+    match /attemptDetails/{attemptId} {
+      allow read, write: if false;
+    }
+
     match /badges/{badgeId} {
       allow read: if signedIn();
       allow write: if false;

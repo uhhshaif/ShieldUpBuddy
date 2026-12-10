@@ -69,7 +69,25 @@ The next `npm run dev:local` imports the saved accounts and documents automatica
 
 The project folder also provides `npm run test:frontend`, `npm run test:frontend:emulator`, `npm run test:functions`, `npm run test:rules`, and `npm run test:emulator` for the existing verification suites.
 
-Completed quiz attempts can be repeated for practice. The first scenario completion awards 20 bonus points, and each improvement to the best score awards 10 points per newly correct answer; unchanged or lower scores award no points. The progress screen shows best score, percentage, latest score, attempts, and historical correct answers separately. A quiz submission reuses its attempt ID on save retries so an uncertain response cannot award the same improvement twice. Answer feedback is limited server-side to 30 checks per authenticated user per rolling minute; this is a lightweight per-account throttle and does not prevent coordinated abuse across accounts.
+Completed quiz attempts can be repeated for practice. The first scenario completion awards 20 bonus points, and each improvement to the best score awards 10 points per newly correct answer; unchanged or lower scores award no points. The progress screen shows best score, percentage, latest score, attempts, and historical correct answers separately. A quiz submission reuses its attempt ID on save retries so an uncertain response cannot award the same improvement twice. Learner-readable attempt summaries omit submitted choices and per-question correctness; that idempotency data is kept in backend-only attempt details. Answer feedback is limited server-side to 30 checks per authenticated user in any moving 60-second window; this lightweight per-account throttle does not prevent coordinated abuse across accounts.
+
+### Migrate older attempt records locally
+
+Older local attempts may still contain per-question `answerResults`. Start the Auth and Firestore emulators for `demo-shieldupbuddy` and leave the existing `.local/emulator-data` import in place. In a second PowerShell terminal, run a dry-run first:
+
+```powershell
+$env:GCLOUD_PROJECT = 'demo-shieldupbuddy'
+$env:FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080'
+npm --prefix functions run migrate:attempts:dry-run
+```
+
+Review the document IDs and any reported errors. To apply the migration to that local emulator only:
+
+```powershell
+npm --prefix functions run migrate:attempts:apply
+```
+
+The migration copies validated answer details to the backend-only `attemptDetails` document, verifies existing details rather than overwriting conflicts, then removes `answerResults` from the learner-readable attempt summary in the same transaction. Re-running is safe. Malformed records and conflicts are logged and left unchanged for manual review. The script refuses to run without the `demo-shieldupbuddy` project ID and a loopback Firestore emulator host.
 
 ## Functions checks
 

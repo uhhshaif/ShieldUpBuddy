@@ -98,6 +98,9 @@ test('callables enforce validation and award a first completion once under retry
   assert.equal(Object.hasOwn(replay.body.result, 'correctOptionId'), false);
 
   const originalAttempt = (await db.collection('attempts').doc(firstAttemptId).get()).data();
+  assert.equal(Object.hasOwn(originalAttempt, 'answerResults'), false);
+  const privateAttemptDetails = (await db.collection('attemptDetails').doc(firstAttemptId).get()).data();
+  assert.equal(privateAttemptDetails.answerResults.length, 3);
   const pointsBeforeCrossActivityRetry = (await db.collection('users').doc(learner.localId).get()).data().totalPoints;
   const crossActivityRetry = await call('submitActivityAttempt', learner.idToken, {
     activityId: `other-activity-${suffix}`, attemptId: firstAttemptId, answers: correctAnswers,
@@ -108,7 +111,7 @@ test('callables enforce validation and award a first completion once under retry
   assert.equal(attemptAfterCrossActivityRetry.activityId, originalAttempt.activityId);
   assert.equal(attemptAfterCrossActivityRetry.score, originalAttempt.score);
   assert.equal(attemptAfterCrossActivityRetry.pointsAwarded, originalAttempt.pointsAwarded);
-  assert.deepEqual(attemptAfterCrossActivityRetry.answerResults, originalAttempt.answerResults);
+  assert.equal(Object.hasOwn(attemptAfterCrossActivityRetry, 'answerResults'), false);
   assert.equal((await db.collection('users').doc(learner.localId).get()).data().totalPoints, pointsBeforeCrossActivityRetry);
 
   const changedRetry = await call('submitActivityAttempt', learner.idToken, {
@@ -157,10 +160,29 @@ test('callables enforce validation and award a first completion once under retry
   });
   assert.equal(invalidBest.body.error.status, 'FAILED_PRECONDITION');
 
-  const rapidChecks = await Promise.all(Array.from({ length: 31 }, () => call('checkActivityAnswer', learner.idToken, {
-    activityId, questionId: questionIds[0], selectedOptionId: optionIds[0][0],
-  })));
-  assert.ok(rapidChecks.some((item) => item.body.error?.status === 'RESOURCE_EXHAUSTED'));
+  const otherActivityId = `other-required-${suffix}`;
+  await db.collection('activities').doc(otherActivityId).set({
+    topicId: 'phone', type: 'quiz', status: 'published', questionIds: [`other-q1-${suffix}`, `other-q2-${suffix}`],
+  });
+  await db.collection('topics').doc('phone').update({ requiredActivityIds: [activityId, otherActivityId] });
+  await db.collection('progress').doc(`${invalidBestLearner.localId}_phone`).set({
+    userId: invalidBestLearner.localId, topicId: 'phone', completedActivityIds: [], bestScores: { [otherActivityId]: 3 },
+  });
+  const invalidOtherBest = await call('submitActivityAttempt', invalidBestLearner.idToken, {
+    activityId, attemptId: `attempt-invalid-other-best-${suffix}`, answers: correctAnswers,
+  });
+  assert.equal(invalidOtherBest.body.error.status, 'FAILED_PRECONDITION');
+  await db.collection('topics').doc('phone').update({ requiredActivityIds: [activityId] });
+
+  const rateLearner = await createLearner();
+  const rapidChecks = [];
+  for (let index = 0; index < 31; index += 1) {
+    rapidChecks.push(await call('checkActivityAnswer', rateLearner.idToken, {
+      activityId, questionId: questionIds[0], selectedOptionId: optionIds[0][0],
+    }));
+  }
+  assert.ok(rapidChecks.slice(0, 30).every((item) => item.body.result?.isCorrect === true));
+  assert.equal(rapidChecks[30].body.error?.status, 'RESOURCE_EXHAUSTED');
 
   const malformed = await call('submitActivityAttempt', learner.idToken, {
     activityId, attemptId: `attempt-bad-${suffix}`,

@@ -2,25 +2,24 @@ import { getFirestore, FieldValue, type DocumentData, type QueryDocumentSnapshot
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { calculateActivityReward, REQUIRED_TOPIC_IDS } from './rewardPolicy';
 import { assertAttemptReplayMatches } from './attemptReplay';
+import { consumeAnswerCheck, ANSWER_CHECK_LIMIT } from './answerCheckRateLimit';
 
 const db = getFirestore();
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
-const ANSWER_CHECK_LIMIT = 30;
-const ANSWER_CHECK_WINDOW_MS = 60_000;
-
 async function enforceAnswerCheckLimit(uid: string): Promise<void> {
   const ref = db.collection('answerCheckWindows').doc(uid);
-  await db.runTransaction(async (transaction) => {
+  const allowed = await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
     const now = Date.now();
-    const prior = snapshot.data() ?? {};
-    const start = Number.isSafeInteger(prior.windowStartedAt) ? prior.windowStartedAt as number : now;
-    const count = start + ANSWER_CHECK_WINDOW_MS <= now ? 0 : (prior.count ?? 0);
-    if (!Number.isSafeInteger(count) || count < 0 || count >= ANSWER_CHECK_LIMIT) {
-      throw new HttpsError('resource-exhausted', 'Too many answer checks. Please wait a minute and try again.');
+    const stored = snapshot.data()?.timestamps;
+    if (stored !== undefined && (!Array.isArray(stored) || stored.some((time: unknown) => !Number.isSafeInteger(time)))) {
+      throw new HttpsError('failed-precondition', 'Answer-check protection data is invalid. Please retry later.');
     }
-    transaction.set(ref, { windowStartedAt: start + ANSWER_CHECK_WINDOW_MS <= now ? now : start, count: count + 1 });
+    const result = consumeAnswerCheck((stored ?? []) as number[], now);
+    transaction.set(ref, { timestamps: result.timestamps });
+    return result.allowed;
   });
+  if (!allowed) throw new HttpsError('resource-exhausted', `You have reached the limit of ${ANSWER_CHECK_LIMIT} answer checks in the last minute. Please retry when an earlier check expires.`);
 }
 
 interface SubmittedAnswer {
@@ -174,16 +173,24 @@ export const submitActivityAttempt = onCall(async (request) => {
   const uid = requireAuth(request);
   const submission = parseAttempt(request.data);
   const attemptRef = db.collection('attempts').doc(submission.attemptId);
+  const attemptDetailsRef = db.collection('attemptDetails').doc(submission.attemptId);
   const userRef = db.collection('users').doc(uid);
   const activityRef = db.collection('activities').doc(submission.activityId);
 
   return db.runTransaction(async (transaction) => {
     const existingAttempt = await transaction.get(attemptRef);
     if (existingAttempt.exists) {
-      const prior = existingAttempt.data() ?? {};
-      assertAttemptReplayMatches(prior, uid, submission.activityId, submission.answers);
-      const currentUser = await transaction.get(userRef);
+      const [priorDetailsSnapshot, currentUser] = await Promise.all([
+        transaction.get(attemptDetailsRef), transaction.get(userRef),
+      ]);
+      assertAttemptReplayMatches(
+        priorDetailsSnapshot.data() ?? existingAttempt.data() ?? {},
+        uid,
+        submission.activityId,
+        submission.answers,
+      );
       if (!currentUser.exists) throw new HttpsError('failed-precondition', 'Your learning profile is missing. Please contact support before retrying.');
+      const prior = existingAttempt.data() ?? {};
       return {
         attemptId: submission.attemptId,
         score: prior.score,
@@ -274,9 +281,17 @@ export const submitActivityAttempt = onCall(async (request) => {
     if (!bestScores || typeof bestScores !== 'object' || Array.isArray(bestScores)) {
       throw new HttpsError('failed-precondition', 'Saved best scores are invalid; contact support for recovery before retrying.');
     }
-    for (const [id, value] of Object.entries(bestScores)) {
-      const maximum = id === submission.activityId ? questionIds.length : undefined;
-      if (!Number.isSafeInteger(value) || (value as number) < 0 || (maximum !== undefined && (value as number) > maximum)) {
+    const savedActivityIds = Object.keys(bestScores);
+    if (savedActivityIds.some((id) => !requiredActivityIds.includes(id))) {
+      throw new HttpsError('failed-precondition', 'Saved best scores contain an unknown activity; contact support for recovery before retrying.');
+    }
+    const savedActivitySnapshots = await Promise.all(savedActivityIds.map((id) => transaction.get(db.collection('activities').doc(id))));
+    for (const [index, [id, value]] of Object.entries(bestScores).entries()) {
+      const savedActivity = savedActivitySnapshots[index].data();
+      if (!savedActivitySnapshots[index].exists || savedActivity?.topicId !== topicId
+        || !Array.isArray(savedActivity.questionIds) || savedActivity.questionIds.length < 1
+        || savedActivity.questionIds.length > 100 || !Number.isSafeInteger(value)
+        || (value as number) < 0 || (value as number) > savedActivity.questionIds.length) {
         throw new HttpsError('failed-precondition', 'Saved best scores are invalid; contact support for recovery before retrying.');
       }
     }
@@ -329,7 +344,6 @@ export const submitActivityAttempt = onCall(async (request) => {
       topicId,
       score: reward.score,
       totalQuestions: reward.totalQuestions,
-      answerResults,
       pointsAwarded: reward.pointsAwarded,
       rewarded: reward.pointsAwarded > 0 || newBadgeIds.length > 0,
       firstCompletedAttempt: reward.firstCompletion,
@@ -337,6 +351,12 @@ export const submitActivityAttempt = onCall(async (request) => {
     };
 
     transaction.create(attemptRef, attemptData);
+    transaction.create(attemptDetailsRef, {
+      userId: uid,
+      activityId: submission.activityId,
+      answerResults,
+      createdAt: FieldValue.serverTimestamp(),
+    });
     transaction.set(progressRefs[currentTopicIndex], {
       userId: uid,
       topicId,
