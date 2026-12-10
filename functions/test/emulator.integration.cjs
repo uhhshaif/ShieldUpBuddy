@@ -143,7 +143,7 @@ test('callables enforce validation and award a first completion once under retry
     activityId, attemptId: `attempt-improved-${suffix}`, answers: improvedAnswers,
   });
   assert.equal(improved.body.result.score, 2);
-  assert.equal(improved.body.result.pointsAwarded, 20);
+  assert.equal(improved.body.result.pointsAwarded, 0);
   const lower = await call('submitActivityAttempt', practiceLearner.idToken, {
     activityId, attemptId: `attempt-lower-${suffix}`, answers: allWrong,
   });

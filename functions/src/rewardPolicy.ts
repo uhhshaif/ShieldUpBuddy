@@ -35,7 +35,9 @@ export function calculateActivityReward(
 
   const firstCompletion = !alreadyCompleted;
   const completionBonus = firstCompletion && ['scenario', 'scenario-quiz'].includes(activityType) ? 20 : 0;
-  const answerPoints = Math.max(0, correctAnswers - previousBestScore) * 10;
+  // Once the activity is complete, later attempts are practice only. Keep
+  // recording scores for learning history, but never award more points.
+  const answerPoints = alreadyCompleted ? 0 : Math.max(0, correctAnswers - previousBestScore) * 10;
 
   return {
     score: correctAnswers,

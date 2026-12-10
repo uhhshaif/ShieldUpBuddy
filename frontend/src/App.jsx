@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {Component,useRef,useState} from 'react';
 import {ShieldCheck,Settings,ArrowRight,BookOpen,Trophy,Award,Target,ChevronLeft,CheckCircle2,AlertCircle,LockKeyhole,Eye,EyeOff,PhoneCall,Mail,ShoppingBag,Heart,TrendingUp,UsersRound,KeyRound} from 'lucide-react';
 import {useEffect} from 'react';
 import {browserLocalPersistence,createUserWithEmailAndPassword,onAuthStateChanged,setPersistence,signInWithEmailAndPassword,signOut} from 'firebase/auth';
@@ -8,16 +8,20 @@ import {checkActivityAnswer,ensureUserProfile,loadActivityQuestions,loadLearning
 const topicIcons={phone:PhoneCall,phishing:Mail,shopping:ShoppingBag,relationship:Heart,investment:TrendingUp,family:UsersRound,passwords:KeyRound};
 const logFirebaseError=(operation,error)=>{if(import.meta.env.DEV)console.error(`[Firebase] ${operation}`,{code:error?.code??'unknown',message:error?.message??String(error)})};
 
-export default function App(){
+function AppContent(){
  const [page,setPage]=useState('login'),[answer,setAnswer]=useState(null),[questionIndex,setQuestionIndex]=useState(0),[submitted,setSubmitted]=useState(false),[size,setSize]=useState('normal'),[selected,setSelected]=useState(null);
  const [authUser,setAuthUser]=useState(null),[authReady,setAuthReady]=useState(false),[authBusy,setAuthBusy]=useState(false);
  const [authMessage,setAuthMessage]=useState(''),[showPassword,setShowPassword]=useState(false);
  const [topics,setTopics]=useState([]),[contentBusy,setContentBusy]=useState(false),[contentMessage,setContentMessage]=useState('');
- const [activityBusy,setActivityBusy]=useState(false),[answerBusy,setAnswerBusy]=useState(false),[submitBusy,setSubmitBusy]=useState(false),[quizMessage,setQuizMessage]=useState('');
+ const [activityBusy,setActivityBusy]=useState(false),[activityError,setActivityError]=useState(''),[answerBusy,setAnswerBusy]=useState(false),[submitBusy,setSubmitBusy]=useState(false),[quizMessage,setQuizMessage]=useState('');
  const [answerResults,setAnswerResults]=useState([]),[answerFeedback,setAnswerFeedback]=useState(null),[attemptResult,setAttemptResult]=useState(null);
  const [learningProgress,setLearningProgress]=useState(null),[progressBusy,setProgressBusy]=useState(false);
  const attemptIdRef=useRef(null);
  const currentActivity=selected?.activities?.[0],questions=currentActivity?.questions??[],currentQuestion=questions[questionIndex];
+ const completedActivityIds=learningProgress?.topicProgress?.find(item=>item.topicId===selected?.id)?.completedActivityIds??[];
+ const activityCompleted=Boolean(currentActivity&&completedActivityIds.includes(currentActivity.id));
+ const attemptWasPractice=activityCompleted||attemptResult?.firstCompletion===false;
+ const questionIsReady=question=>Boolean(question&&typeof question.prompt==='string'&&question.prompt.trim()&&Array.isArray(question.options)&&question.options.length>=2&&question.options.every(option=>typeof option?.id==='string'&&typeof option?.text==='string'));
  const availablePoints=topics.reduce((total,topic)=>total+(topic.activities??[]).reduce((topicTotal,activity)=>topicTotal+(activity.questionIds?.length??0)*10+(['scenario','scenario-quiz'].includes(activity.type)?20:0),0),0);
  useEffect(()=>{
   let active=true,unsubscribe;
@@ -51,15 +55,15 @@ export default function App(){
  };
  const resetQuiz=()=>{attemptIdRef.current=null;setQuestionIndex(0);setAnswer(null);setSubmitted(false);setAnswerResults([]);setAnswerFeedback(null);setAttemptResult(null);setQuizMessage('')};
  const choose=async topic=>{
-  resetQuiz();setSelected({...topic,activities:[]});setPage('learning');setContentMessage('');
+  resetQuiz();setActivityError('');setSelected({...topic,activities:topic.activities?.length?[{...topic.activities[0],questions:[]}]:[]});setPage('learning');setContentMessage('');
   const activity=topic.activities?.[0];
   if(!activity)return;
   setActivityBusy(true);
   try{
    const loadedQuestions=await loadActivityQuestions(activity.id,activity.questionIds);
-   if(!loadedQuestions.length)throw new Error('No published questions were found.');
+   if(!loadedQuestions.length||loadedQuestions.some(question=>!questionIsReady(question)))throw new Error('This activity has incomplete question content.');
    setSelected(current=>current?.id===topic.id?{...topic,activities:[{...activity,questions:loadedQuestions}]}:current);
-  }catch(error){logFirebaseError('Loading an activity failed',error);setContentMessage('We could not load this activity. Please return to topics and try again.')}finally{setActivityBusy(false)}
+  }catch(error){logFirebaseError('Loading an activity failed',error);setActivityError('We could not load the activity questions. Please try again.')}finally{setActivityBusy(false)}
  };
  const submitAnswer=async()=>{
   if(answer===null||submitted||answerBusy||!currentQuestion||!currentActivity)return;
@@ -138,9 +142,10 @@ export default function App(){
     {contentBusy?<p className="note" role="status">Loading your learning topics…</p>:topics.length===0?<p className="note">Learning topics are not available yet. Please try again later.</p>:<div className="topic-grid">{topics.slice(0,3).map(t=><Topic key={t.id} t={t} choose={choose} complete={learningProgress?.topicProgress?.find(item=>item.topicId===t.id)?.complete}/>)}</div>}
    </>}
    {page==='topics'&&<><p className="eyebrow">LEARN AT YOUR OWN PACE</p><h1>Learning topics</h1><p className="lead">Choose a topic to explore. Take your time.</p>{contentBusy?<p className="note" role="status">Loading your learning topics…</p>:topics.length===0?<p className="note">Learning topics are not available yet. Please try again later.</p>:<div className="topic-grid">{topics.map(t=><Topic key={t.id} t={t} choose={choose} complete={learningProgress?.topicProgress?.find(item=>item.topicId===t.id)?.complete}/>)}</div>}</>}
-   {page==='learning'&&selected&&<><p className="eyebrow">LEARN AT YOUR OWN PACE</p><h1>{selected.title}</h1><p className="lead">{selected.description}</p><section className="panel learning-section"><h2>What you will learn</h2><ul>{(selected.learningObjectives??[]).map(objective=><li key={objective}>{objective}</li>)}</ul></section><section className="panel learning-section"><h2>Learning guide</h2>{(selected.educationalContent??[]).map(section=><div className="learning-content" key={section.heading}><h3>{section.heading}</h3><p>{section.text}</p></div>)}</section><section className="panel learning-section"><h2>Remember these key points</h2><ul>{(selected.keyTakeaways??[]).map(item=><li key={item}>{item}</li>)}</ul></section>{activityBusy?<p className="note" role="status">Loading approved activity…</p>:currentActivity&&questions.length>0?<button className="btn primary" onClick={()=>{resetQuiz();setPage('scenario')}}>Start learning activity <ArrowRight/></button>:<p className="note" role="status">The learning guide is available. Its activity is waiting for content review and approval.</p>}</>}
-   {page==='scenario'&&currentQuestion&&currentActivity&&<>
-    <p className="eyebrow">{currentActivity.title.toUpperCase()} &middot; QUESTION {questionIndex+1} OF {questions.length}</p><h1>{selected.title}</h1>
+   {page==='learning'&&selected&&<><p className="eyebrow">LEARN AT YOUR OWN PACE</p><h1>{selected.title}</h1><p className="lead">{selected.description}</p><section className="panel learning-section"><h2>What you will learn</h2><ul>{(selected.learningObjectives??[]).map(objective=><li key={objective}>{objective}</li>)}</ul></section><section className="panel learning-section"><h2>Learning guide</h2>{(selected.educationalContent??[]).map(section=><div className="learning-content" key={section.heading}><h3>{section.heading}</h3><p>{section.text}</p></div>)}</section><section className="panel learning-section"><h2>Remember these key points</h2><ul>{(selected.keyTakeaways??[]).map(item=><li key={item}>{item}</li>)}</ul></section>{activityBusy?<p className="note" role="status">Loading approved activity…</p>:activityError?<><p className="note" role="alert">{activityError}</p><button className="btn outline" onClick={()=>choose(selected)}>Retry loading activity <ArrowRight/></button></>:currentActivity&&questions.length>0&&questions.every(questionIsReady)?<><button className="btn primary" onClick={()=>{setQuizMessage('');resetQuiz();setPage('scenario')}}>{activityCompleted?'Practise again':'Start learning activity'} <ArrowRight/></button>{activityCompleted&&<p className="note" role="status">You have completed this activity. You can practise again, but retries earn no points.</p>}</>:currentActivity?<p className="note" role="alert">This activity has incomplete questions and cannot be opened yet. Return to topics and try again later.</p>:<p className="note" role="status">The learning guide is available. Its activity is waiting for content review and approval.</p>}</>}
+   {page==='scenario'&&(!currentQuestion||!questionIsReady(currentQuestion)||!currentActivity)&&<><p className="eyebrow">PRACTISE AT YOUR OWN PACE</p><h1>Activity is loading</h1><p className="note" role="status">{activityBusy?'Loading the activity and questions…':'We could not open this activity. Return to the topic and try again.'}</p><button className="btn outline" onClick={()=>{resetQuiz();setPage(selected?'learning':'topics')}}>{selected?'Back to learning guide':'Back to learning topics'} <ArrowRight/></button></>}
+   {page==='scenario'&&currentQuestion&&questionIsReady(currentQuestion)&&currentActivity&&<>
+    <p className="eyebrow">{currentActivity.title.toUpperCase()} &middot; QUESTION {questionIndex+1} OF {questions.length}</p><h1>{selected.title}</h1>{activityCompleted&&<p className="note" role="status">Practice attempt. This activity is already complete, so this retry will not earn points.</p>}
     <div className="quiz-progress" role="progressbar" aria-label="Quiz progress" aria-valuemin="0" aria-valuemax={questions.length} aria-valuenow={questionIndex+1}><div className="quiz-progress-label"><b>Question {questionIndex+1} of {questions.length}</b><span>{Math.round(((questionIndex+1)/questions.length)*100)}% complete</span></div><div className="quiz-progress-track"><i style={{width:`${((questionIndex+1)/questions.length)*100}%`}}/></div></div>
     <section className="scenario"><small>SIMULATED SCENARIO &middot; FICTIONAL EXAMPLE</small><h2>Practice scenario</h2><p>{currentQuestion.scenario||currentActivity.scenario}</p><div className="note">This is a fictional learning example. Never share real passwords, one-time codes or financial information.</div></section>
     <h2>{currentQuestion.prompt}</h2><div className="answers">{currentQuestion.options.map((option,index)=><button type="button" className={'answer '+(answer===option.id?'selected':'')} key={option.id} aria-pressed={answer===option.id} disabled={submitted||answerBusy} onClick={()=>setAnswer(option.id)}><b>{String.fromCharCode(65+index)}</b>{option.text}</button>)}</div>
@@ -151,7 +156,7 @@ export default function App(){
      <button className="btn primary" disabled={submitBusy} onClick={continueQuiz}>{submitBusy?'Saving your result…':questionIndex===questions.length-1?'See my result':'Continue'} {!submitBusy&&<ArrowRight/>}</button>
     </>}
    </>}
-   {page==='complete'&&attemptResult&&<><section className="completion"><span className="completion-icon"><CheckCircle2 size={34}/></span><p className="eyebrow">{selected.title.toUpperCase()}</p><h1>Activity completed</h1><div className="completion-score">{attemptResult.score}<small> / {attemptResult.totalQuestions}</small></div><h2>Correct answers: {attemptResult.score}</h2><p>{attemptResult.score===attemptResult.totalQuestions?'Well done! You got full marks.':attemptResult.score>0?'Good work! Each answer is a chance to practise safer choices.':'Good try! Practising these steps can help you feel more prepared.'}</p></section><section className="panel"><h2>Points earned: {attemptResult.pointsAwarded}</h2><p>Your total points: {attemptResult.totalPoints}</p>{attemptResult.replayed&&<p>This attempt was already recorded; no points were added again.</p>}{attemptResult.newBadgeIds?.length>0&&<p>New badge earned: {attemptResult.newBadgeIds.join(', ')}</p>}</section><button className="btn primary" onClick={()=>{resetQuiz();setPage('topics')}}>Return to Learning Topics <ArrowRight/></button>{attemptResult.score<attemptResult.totalQuestions&&<button className="btn outline" onClick={()=>{resetQuiz();setPage('scenario')}}>Practise Again <ArrowRight/></button>}</>}
+   {page==='complete'&&attemptResult&&<><section className="completion"><span className="completion-icon"><CheckCircle2 size={34}/></span><p className="eyebrow">{selected.title.toUpperCase()}</p><h1>{attemptWasPractice?'Practice attempt complete':'Activity completed'}</h1><div className="completion-score">{attemptResult.score}<small> / {attemptResult.totalQuestions}</small></div><h2>Correct answers: {attemptResult.score}</h2><p>{attemptResult.score===attemptResult.totalQuestions?'Well done! You got full marks.':attemptResult.score>0?'Good work! Each answer is a chance to practise safer choices.':'Good try! Practising these steps can help you feel more prepared.'}</p></section><section className="panel"><h2>Points earned: {attemptResult.pointsAwarded}</h2><p>Your total points: {attemptResult.totalPoints}</p>{attemptWasPractice&&<p>This activity was already completed, so this practice attempt earned no points.</p>}{attemptResult.replayed&&<p>This attempt was already recorded; no points were added again.</p>}{attemptResult.newBadgeIds?.length>0&&<p>New badge earned: {attemptResult.newBadgeIds.join(', ')}</p>}</section><button className="btn primary" onClick={()=>{resetQuiz();setPage('topics')}}>Return to Learning Topics <ArrowRight/></button>{attemptResult.score<attemptResult.totalQuestions&&<button className="btn outline" onClick={()=>{resetQuiz();setPage('scenario')}}>Practise Again <ArrowRight/></button>}</>}
    {page==='planned'&&<><div className="locked"><LockKeyhole size={40}/></div><p className="eyebrow">PLANNED AP1 ACTIVITY</p><h1>{selected.title}</h1><p className="lead">This topic is part of the seven-topic project scope. A sample activity is planned, but is not available in this prototype yet.</p><p className="note">This is a planned activity. No learning activity is available here yet.</p></>}
    {page==='missions'&&<><p className="eyebrow">PRACTISE AND LEARN</p><h1>Learning missions</h1><section className="panel"><Target/><h2>Pause before you respond</h2><p>Practise checking an unexpected request before taking action.</p><small>Proposed sample mission &middot; 50 points</small></section></>}
    {page==='progress'&&<div className="progress-page"><p className="eyebrow">YOUR LEARNING JOURNEY</p><h1>My progress</h1>{progressBusy?<p className="note" role="status">Loading your saved progress…</p>:<>
@@ -172,6 +177,15 @@ export default function App(){
   </main><footer>ShieldUpBuddy &middot; AP1 demonstration prototype</footer>
  </div>
 }
+
+class AppErrorBoundary extends Component{
+ constructor(props){super(props);this.state={hasError:false}}
+ static getDerivedStateFromError(){return {hasError:true}}
+ componentDidCatch(error){console.error('ShieldUpBuddy screen failed to render:',error)}
+ render(){return this.state.hasError?<div className="app"><header className="topbar"><div className="brand">ShieldUpBuddy</div></header><main className="container"><h1>We could not open this screen</h1><p className="lead">Refresh the app and try opening the learning activity again.</p><button className="btn primary" onClick={()=>window.location.reload()}>Refresh app <ArrowRight/></button></main></div>:this.props.children}
+}
+
+export default function App(){return <AppErrorBoundary><AppContent/></AppErrorBoundary>}
 function Topic({t,choose,complete}){const Icon=topicIcons[t.id]||ShieldCheck;const available=t.activities.some(item=>item.status==='published');return <button className={'topic'+(complete?' completed':'')} onClick={()=>choose(t)} aria-label={`${t.title}${complete?' — well done, completed':''}`}><span className="topic-emoji" aria-hidden="true"><Icon size={25}/></span><span className="topic-body"><b>{t.title}</b><small>{t.description}</small><em>{complete?'Well done!':available?'Activity available':'Activity awaiting review'}</em></span><ArrowRight className="topic-arrow" aria-hidden="true"/></button>}
 
 function AuthScreen({mode,message,checking,loading,showPassword,setShowPassword,setPage,onLogin,onRegistration}){

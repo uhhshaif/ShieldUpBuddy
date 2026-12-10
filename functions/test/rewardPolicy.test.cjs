@@ -22,9 +22,9 @@ test('an all-incorrect first scenario completion awards only the completion bonu
   });
 });
 
-test('repeated improvement earns only newly achieved answer points', () => {
-  assert.equal(calculateActivityReward(2, 3, 'scenario-quiz', true, 1).pointsAwarded, 10);
-  assert.equal(calculateActivityReward(3, 3, 'scenario-quiz', true, 2).pointsAwarded, 10);
+test('completed activities can be retried, but score improvements earn no points', () => {
+  assert.equal(calculateActivityReward(2, 3, 'scenario-quiz', true, 1).pointsAwarded, 0);
+  assert.equal(calculateActivityReward(3, 3, 'scenario-quiz', true, 2).pointsAwarded, 0);
 });
 
 test('unchanged or lower scores award no answer points and do not deduct', () => {

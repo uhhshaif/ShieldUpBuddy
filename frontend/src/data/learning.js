@@ -11,6 +11,14 @@ export async function loadTopics() {
   const activitiesByTopic = new Map();
   for (const activityDocument of activitySnapshot.docs) {
     const activity = { ...activityDocument.data(), id: activityDocument.id, questions: [] };
+    // Old emulator test fixtures can be left published without learner-facing
+    // content. Do not let an incomplete record shadow the real activity.
+    if (typeof activity.title !== 'string' || !activity.title.trim()) continue;
+    try {
+      validateActivityQuestionIds(activity.id, activity.questionIds);
+    } catch {
+      continue;
+    }
     const topicActivities = activitiesByTopic.get(activity.topicId) ?? [];
     topicActivities.push(activity);
     activitiesByTopic.set(activity.topicId, topicActivities);
@@ -19,7 +27,7 @@ export async function loadTopics() {
     .map((topicDocument) => ({
       ...topicDocument.data(),
       id: topicDocument.id,
-      activities: (activitiesByTopic.get(topicDocument.id) ?? []).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+      activities: (activitiesByTopic.get(topicDocument.id) ?? []).sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER)),
     }))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
