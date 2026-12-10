@@ -69,6 +69,8 @@ The next `npm run dev:local` imports the saved accounts and documents automatica
 
 The project folder also provides `npm run test:frontend`, `npm run test:frontend:emulator`, `npm run test:functions`, `npm run test:rules`, and `npm run test:emulator` for the existing verification suites.
 
+Completed quiz attempts can be repeated for practice. The first scenario completion awards 20 bonus points, and each improvement to the best score awards 10 points per newly correct answer; unchanged or lower scores award no points. The progress screen shows best score, percentage, latest score, attempts, and historical correct answers separately. A quiz submission reuses its attempt ID on save retries so an uncertain response cannot award the same improvement twice. Answer feedback is limited server-side to 30 checks per authenticated user per rolling minute; this is a lightweight per-account throttle and does not prevent coordinated abuse across accounts.
+
 ## Functions checks
 
 From `functions`, install dependencies with `npm ci`, then use the project scripts:

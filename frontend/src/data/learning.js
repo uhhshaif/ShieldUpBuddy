@@ -87,6 +87,30 @@ export async function loadLearningProgress(uid, topics) {
 
   const progressByTopic = new Map(progressSnapshot.docs.map((item) => [item.data().topicId, item.data()]));
   const attempts = attemptSnapshot.docs.map((item) => ({ ...item.data(), id: item.id }));
+  const activities = new Map();
+  for (const attempt of attempts) {
+    const entry = activities.get(attempt.activityId) ?? { activityId: attempt.activityId, attempts: [], historicalCorrect: 0, historicalQuestions: 0 };
+    entry.attempts.push(attempt);
+    if (Number.isSafeInteger(attempt.score) && attempt.score >= 0) entry.historicalCorrect += attempt.score;
+    if (Number.isSafeInteger(attempt.totalQuestions) && attempt.totalQuestions >= 0) entry.historicalQuestions += attempt.totalQuestions;
+    activities.set(attempt.activityId, entry);
+  }
+  const activityProgress = [];
+  for (const topic of topics) {
+    const saved = progressByTopic.get(topic.id);
+    for (const activity of topic.activities ?? []) {
+      const entry = activities.get(activity.id) ?? { activityId: activity.id, attempts: [], historicalCorrect: 0, historicalQuestions: 0 };
+      const byDate = [...entry.attempts].sort((a, b) => (b.completedAt?.toMillis?.() ?? 0) - (a.completedAt?.toMillis?.() ?? 0));
+      const max = activity.questionIds?.length ?? 0;
+      const storedBest = saved?.bestScores?.[activity.id];
+      const bestScore = Number.isSafeInteger(storedBest) && storedBest >= 0 && storedBest <= max
+        ? storedBest
+        : Math.max(0, ...entry.attempts.map((item) => Number.isSafeInteger(item.score) && item.score >= 0 && item.score <= max ? item.score : 0));
+      activityProgress.push({ activityId: activity.id, title: activity.title, bestScore, totalQuestions: max,
+        bestPercentage: max ? Math.round(bestScore / max * 100) : 0, attemptCount: entry.attempts.length,
+        latestScore: byDate[0]?.score ?? null, historicalCorrect: entry.historicalCorrect, historicalQuestions: entry.historicalQuestions });
+    }
+  }
   const topicProgress = topics.map((topic) => {
     const progress = progressByTopic.get(topic.id);
     const completedActivityIds = Array.isArray(progress?.completedActivityIds) ? progress.completedActivityIds : [];
@@ -112,6 +136,7 @@ export async function loadLearningProgress(uid, topics) {
     topicProgress,
     totalCorrect,
     totalQuestions,
+    activityProgress,
     badges,
   };
 }

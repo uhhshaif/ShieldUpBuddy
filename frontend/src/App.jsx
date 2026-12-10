@@ -1,4 +1,4 @@
-﻿import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {ShieldCheck,Settings,ArrowRight,BookOpen,Trophy,Award,Target,ChevronLeft,CheckCircle2,AlertCircle,LockKeyhole,Eye,EyeOff,PhoneCall,Mail,ShoppingBag,Heart,TrendingUp,UsersRound,KeyRound} from 'lucide-react';
 import {useEffect} from 'react';
 import {browserLocalPersistence,createUserWithEmailAndPassword,onAuthStateChanged,setPersistence,signInWithEmailAndPassword,signOut} from 'firebase/auth';
@@ -16,6 +16,7 @@ export default function App(){
  const [activityBusy,setActivityBusy]=useState(false),[answerBusy,setAnswerBusy]=useState(false),[submitBusy,setSubmitBusy]=useState(false),[quizMessage,setQuizMessage]=useState('');
  const [answerResults,setAnswerResults]=useState([]),[answerFeedback,setAnswerFeedback]=useState(null),[attemptResult,setAttemptResult]=useState(null);
  const [learningProgress,setLearningProgress]=useState(null),[progressBusy,setProgressBusy]=useState(false);
+ const attemptIdRef=useRef(null);
  const currentActivity=selected?.activities?.[0],questions=currentActivity?.questions??[],currentQuestion=questions[questionIndex];
  const availablePoints=topics.reduce((total,topic)=>total+(topic.activities??[]).reduce((topicTotal,activity)=>topicTotal+(activity.questionIds?.length??0)*10+(['scenario','scenario-quiz'].includes(activity.type)?20:0),0),0);
  useEffect(()=>{
@@ -48,7 +49,7 @@ export default function App(){
   try{await saveReadingPreference(authUser.uid,nextSize);setContentMessage('')}
   catch(error){logFirebaseError('Saving reading preference failed',error);setContentMessage('Your text size changed for this visit, but we could not save the preference. Please try again.')}
  };
- const resetQuiz=()=>{setQuestionIndex(0);setAnswer(null);setSubmitted(false);setAnswerResults([]);setAnswerFeedback(null);setAttemptResult(null);setQuizMessage('')};
+ const resetQuiz=()=>{attemptIdRef.current=null;setQuestionIndex(0);setAnswer(null);setSubmitted(false);setAnswerResults([]);setAnswerFeedback(null);setAttemptResult(null);setQuizMessage('')};
  const choose=async topic=>{
   resetQuiz();setSelected({...topic,activities:[]});setPage('learning');setContentMessage('');
   const activity=topic.activities?.[0];
@@ -76,7 +77,8 @@ export default function App(){
    if(answerResults.length!==questions.length){setQuizMessage('Please check each answer before finishing.');return}
    setSubmitBusy(true);setQuizMessage('');
    try{
-    const result=await submitActivityAttempt({activityId:currentActivity.id,attemptId:crypto.randomUUID(),answers:answerResults});
+    attemptIdRef.current??=crypto.randomUUID();
+    const result=await submitActivityAttempt({activityId:currentActivity.id,attemptId:attemptIdRef.current,answers:answerResults});
     setAttemptResult(result);setPage('complete');
     try{const refreshed=await loadLearningProgress(authUser.uid,topics);setLearningProgress(refreshed)}
     catch(error){logFirebaseError('Refreshing saved progress failed',error);setContentMessage('Your activity was saved, but the dashboard could not refresh your progress yet.')}
@@ -159,6 +161,7 @@ export default function App(){
      <article className="progress-stat"><span className="progress-stat-icon"><CheckCircle2 size={20}/></span><div><b>{learningProgress?.totalCorrect??0}<small> / {learningProgress?.totalQuestions??0}</small></b><span>Correct answers</span></div></article>
      <article className="progress-stat"><span className="progress-stat-icon"><Target size={20}/></span><div><b>{learningProgress?.attempts?.length??0}</b><span>Quiz attempts</span></div></article>
     </section>
+    <section className="progress-section"><div className="progress-section-heading"><div><p className="eyebrow">PRACTICE HISTORY</p><h2>Activity scores</h2></div></div><div className="progress-topic-list">{(learningProgress?.activityProgress??[]).map(item=><article className="progress-topic" key={item.activityId}><div className="progress-topic-title"><h3>{item.title}</h3><span>Best score: {item.bestScore}/{item.totalQuestions} ({item.bestPercentage}%)</span></div><p>Latest attempt: {item.latestScore===null?'No attempts':`${item.latestScore}/${item.totalQuestions}`} · Total attempts: {item.attemptCount}</p><p>Historical correct answers: {item.historicalCorrect}/{item.historicalQuestions}</p></article>)}</div></section>
     <section className="progress-section"><div className="progress-section-heading"><div><p className="eyebrow">ONE STEP AT A TIME</p><h2>Topic progress</h2></div><span>{learningProgress?.completedTopics??0} of {topics.length||7} complete</span></div>
      <div className="progress-topic-list">{(learningProgress?.topicProgress??[]).map(item=>{const total=item.requiredActivityIds.length,done=item.completedActivityIds.length,percent=total?Math.min(100,Math.round(done/total*100)):0;return <article className={'progress-topic'+(item.complete?' is-complete':'')} key={item.topicId}><div className="progress-topic-top"><span className="progress-topic-icon">{item.complete?<CheckCircle2 size={20}/>:<BookOpen size={20}/>}</span><div className="progress-topic-title"><h3>{item.title}</h3><span>{item.complete?'Completed':'In progress'}</span></div><b className="progress-topic-count">{done} / {total}</b></div><div className="topic-progress-track" role="progressbar" aria-label={`${item.title} completion`} aria-valuemin="0" aria-valuemax={total||1} aria-valuenow={done}><i style={{width:`${percent}%`}}/></div><p>{item.complete?'Well done! You completed this topic.':`${Math.max(0,total-done)} ${total-done===1?'activity':'activities'} left to complete`}</p></article>})}</div>
     </section>

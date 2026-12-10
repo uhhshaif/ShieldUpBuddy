@@ -29,6 +29,9 @@ export function calculateActivityReward(
   if (totalQuestions < 1 || correctAnswers < 0 || correctAnswers > totalQuestions) {
     throw new RangeError('Answer counts are outside the valid range.');
   }
+  if (!Number.isInteger(previousBestScore) || previousBestScore < 0 || previousBestScore > totalQuestions) {
+    throw new RangeError('Previous best score is outside the valid range.');
+  }
 
   const firstCompletion = !alreadyCompleted;
   const completionBonus = firstCompletion && ['scenario', 'scenario-quiz'].includes(activityType) ? 20 : 0;

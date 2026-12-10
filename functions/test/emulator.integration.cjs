@@ -133,6 +133,35 @@ test('callables enforce validation and award a first completion once under retry
   assert.equal(wrongFirstAttempt.body.result.pointsAwarded, 20);
   assert.equal(wrongFirstAttempt.body.result.totalPoints, 20);
 
+  const improvedAnswers = questionIds.map((questionId, index) => ({
+    questionId, selectedOptionId: index < 2 ? optionIds[index][0] : optionIds[index][1],
+  }));
+  const improved = await call('submitActivityAttempt', practiceLearner.idToken, {
+    activityId, attemptId: `attempt-improved-${suffix}`, answers: improvedAnswers,
+  });
+  assert.equal(improved.body.result.score, 2);
+  assert.equal(improved.body.result.pointsAwarded, 20);
+  const lower = await call('submitActivityAttempt', practiceLearner.idToken, {
+    activityId, attemptId: `attempt-lower-${suffix}`, answers: allWrong,
+  });
+  assert.equal(lower.body.result.pointsAwarded, 0);
+  const progress = (await db.collection('progress').doc(`${practiceLearner.localId}_phone`).get()).data();
+  assert.equal(progress.bestScores[activityId], 2);
+
+  const invalidBestLearner = await createLearner();
+  await db.collection('progress').doc(`${invalidBestLearner.localId}_phone`).set({
+    userId: invalidBestLearner.localId, topicId: 'phone', completedActivityIds: [], bestScores: { [activityId]: 4 },
+  });
+  const invalidBest = await call('submitActivityAttempt', invalidBestLearner.idToken, {
+    activityId, attemptId: `attempt-invalid-best-${suffix}`, answers: correctAnswers,
+  });
+  assert.equal(invalidBest.body.error.status, 'FAILED_PRECONDITION');
+
+  const rapidChecks = await Promise.all(Array.from({ length: 31 }, () => call('checkActivityAnswer', learner.idToken, {
+    activityId, questionId: questionIds[0], selectedOptionId: optionIds[0][0],
+  })));
+  assert.ok(rapidChecks.some((item) => item.body.error?.status === 'RESOURCE_EXHAUSTED'));
+
   const malformed = await call('submitActivityAttempt', learner.idToken, {
     activityId, attemptId: `attempt-bad-${suffix}`,
     answers: [correctAnswers[0], correctAnswers[0], correctAnswers[2]],

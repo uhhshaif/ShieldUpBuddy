@@ -5,6 +5,23 @@ import { assertAttemptReplayMatches } from './attemptReplay';
 
 const db = getFirestore();
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
+const ANSWER_CHECK_LIMIT = 30;
+const ANSWER_CHECK_WINDOW_MS = 60_000;
+
+async function enforceAnswerCheckLimit(uid: string): Promise<void> {
+  const ref = db.collection('answerCheckWindows').doc(uid);
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const now = Date.now();
+    const prior = snapshot.data() ?? {};
+    const start = Number.isSafeInteger(prior.windowStartedAt) ? prior.windowStartedAt as number : now;
+    const count = start + ANSWER_CHECK_WINDOW_MS <= now ? 0 : (prior.count ?? 0);
+    if (!Number.isSafeInteger(count) || count < 0 || count >= ANSWER_CHECK_LIMIT) {
+      throw new HttpsError('resource-exhausted', 'Too many answer checks. Please wait a minute and try again.');
+    }
+    transaction.set(ref, { windowStartedAt: start + ANSWER_CHECK_WINDOW_MS <= now ? now : start, count: count + 1 });
+  });
+}
 
 interface SubmittedAnswer {
   questionId: string;
@@ -105,7 +122,8 @@ function topicIsComplete(required: string[], completed: string[]): boolean {
 }
 
 export const checkActivityAnswer = onCall(async (request) => {
-  requireAuth(request);
+  const uid = requireAuth(request);
+  await enforceAnswerCheckLimit(uid);
   const input = request.data as Record<string, unknown> | undefined;
   if (!input || Object.keys(input).some((key) => !['activityId', 'questionId', 'selectedOptionId'].includes(key))) {
     throw new HttpsError('invalid-argument', 'The answer submission is malformed.');
@@ -253,7 +271,16 @@ export const submitActivityAttempt = onCall(async (request) => {
     const correctCount = answerResults.filter((result) => result.isCorrect).length;
     const currentProgress = currentProgressSnapshot.data() ?? {};
     const bestScores = currentProgress.bestScores ?? {};
-    const previousBestScore = Number.isInteger(bestScores[submission.activityId]) ? bestScores[submission.activityId] : 0;
+    if (!bestScores || typeof bestScores !== 'object' || Array.isArray(bestScores)) {
+      throw new HttpsError('failed-precondition', 'Saved best scores are invalid; contact support for recovery before retrying.');
+    }
+    for (const [id, value] of Object.entries(bestScores)) {
+      const maximum = id === submission.activityId ? questionIds.length : undefined;
+      if (!Number.isSafeInteger(value) || (value as number) < 0 || (maximum !== undefined && (value as number) > maximum)) {
+        throw new HttpsError('failed-precondition', 'Saved best scores are invalid; contact support for recovery before retrying.');
+      }
+    }
+    const previousBestScore = (bestScores[submission.activityId] ?? 0) as number;
     const reward = calculateActivityReward(correctCount, answerResults.length, activity.type, alreadyCompleted, previousBestScore);
     const nextBestScores = { ...bestScores, [submission.activityId]: Math.max(previousBestScore, correctCount) };
     const nextCompleted = alreadyCompleted ? existingCompleted : [...existingCompleted, submission.activityId];

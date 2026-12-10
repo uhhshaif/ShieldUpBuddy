@@ -207,6 +207,12 @@ test('a client cannot create or modify earned badges', async () => {
   }));
 });
 
+test('a learner cannot access backend answer-check rate-limit records', async () => {
+  const db = testEnv.authenticatedContext(fixtureIds.learnerId).firestore();
+  await assertFails(getDoc(doc(db, 'answerCheckWindows', fixtureIds.learnerId)));
+  await assertFails(setDoc(doc(db, 'answerCheckWindows', fixtureIds.learnerId), { count: 999 }));
+});
+
 test('learners can read active topics and published activity content', async () => {
   const { learnerId, activityId, questionId } = fixtureIds;
   const db = testEnv.authenticatedContext(learnerId).firestore();
