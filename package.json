@@ -1,0 +1,19 @@
+{
+  "name": "shieldupbuddy-local-development",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "dev:local": "node scripts/dev.mjs",
+    "dev:emulators": "npm --prefix functions run build && node scripts/prepare-emulator-data.mjs && firebase emulators:start --project demo-shieldupbuddy --import .local/emulator-data --export-on-exit .local/emulator-data",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "seed:content:dry-run": "npm --prefix functions run seed:content",
+    "seed:content:local": "node scripts/seed-local-content.mjs",
+    "guides:publish:local": "node functions/scripts/publishLocalGuides.mjs",
+    "data:export": "node scripts/export-emulator-data.mjs",
+    "test:frontend": "npm --prefix frontend test",
+    "test:frontend:emulator": "npm --prefix frontend run test:emulator",
+    "test:functions": "npm --prefix functions test",
+    "test:rules": "npm --prefix functions run test:rules",
+    "test:emulator": "npm --prefix functions run test:emulator"
+  }
+}

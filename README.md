@@ -11,17 +11,63 @@ ShieldUpBuddy is a React web prototype for cybersecurity awareness learning desi
 
 Activities in the local content remain `available` and unpublished pending content approval. Learners can see the seven topics on the dashboard, but the published activity flow remains gated by publication status.
 
-## Run the frontend
+## Run the cloud-connected development app
 
-Open the `ShieldUpBuddy` project folder in VS Code, then run:
+Install dependencies once, from the `ShieldUpBuddy` project folder:
 
 ```bash
-cd frontend
-npm install
+npm --prefix frontend install
+npm --prefix functions ci
+```
+
+Copy `frontend/.env.example` to `frontend/.env` and add the Web app config from Firebase Console → Project settings → General → Your apps. Cloud mode is the default. The Firebase web app config identifies the project; it does not grant administrator access.
+
+Start the full app from the `ShieldUpBuddy` project folder:
+
+```bash
 npm run dev
 ```
 
-Use the local URL printed by Vite (normally `http://localhost:5173`). For local Firebase-backed development, use the example environment configuration and emulator setup described in `firebase.json` and the Stage 5 documentation. Do not put production secrets in frontend environment variables.
+This starts only the Vite frontend, normally at `http://localhost:5173`, connected to the Firebase project in `frontend/.env`. Cloud Auth, Firestore rules, deployed Functions, and learning content must be configured in that Firebase project. This command does not deploy code or write content to Firebase.
+
+The project currently has no documented cloud deployment. In particular, quiz validation and progress rewards depend on the Cloud Functions in `functions/`; they will not work in the cloud until those functions and the Firestore rules are deployed. Learning content also needs to be reviewed and added to the cloud database before activities appear.
+
+## Optional local emulator workflow
+
+To run the local Auth, Firestore and Functions emulators with the frontend, use:
+
+```bash
+npm run dev:local
+```
+
+This uses the fixed demo project ID `demo-shieldupbuddy`. The emulators import `.local/emulator-data` on startup and export to that directory on a clean Ctrl+C shutdown. The directory stores local authentication accounts and Firestore documents and is ignored by Git.
+
+In a second terminal, seed the static learning content while the app is running:
+
+```bash
+npm run seed:content:dry-run
+npm run seed:content:local
+```
+
+The first command validates the seven topics, seven activities, 21 questions, 21 restricted answer keys and eight badge definitions without writing data. The second writes those documents to the local emulator only and publishes all seven activities for the prototype. It does not modify user profiles or learning records. Refresh the browser after seeding.
+
+If the activities are already seeded and you only need to publish them again, run:
+
+```bash
+npm run guides:publish:local
+```
+
+This publishes the seven seeded activities in the local emulator only. It does not change cloud Firebase data or user progress. Refresh the app after running it.
+
+To export emulator data manually while the emulators are running:
+
+```bash
+npm run data:export
+```
+
+The next `npm run dev:local` imports the saved accounts and documents automatically. Gracefully stop the app with Ctrl+C so the automatic export can finish. If an older emulator account was lost before any export was made, Firebase cannot recover its password or restore that account; create a new local account.
+
+The project folder also provides `npm run test:frontend`, `npm run test:frontend:emulator`, `npm run test:functions`, `npm run test:rules`, and `npm run test:emulator` for the existing verification suites.
 
 ## Functions checks
 

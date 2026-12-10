@@ -4,7 +4,8 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 const DEMO_PROJECT_ID = 'demo-shieldupbuddy';
 const TARGET_ACTIVITY_ID = 'phone-call-quiz';
-const LOCAL_FIRESTORE_HOST = /^(127\.0\.0\.1|localhost|\[::1\]):8080$/;
+const LOCAL_FIRESTORE_PORT = process.env.FIRESTORE_EMULATOR_PORT ?? '8080';
+const LOCAL_FIRESTORE_HOST = new RegExp(`^(127\\.0\\.0\\.1|localhost|\\[::1\\]):${LOCAL_FIRESTORE_PORT}$`);
 const folder = new URL('.', import.meta.url);
 const content = JSON.parse(await readFile(new URL('./learningContent.json', folder), 'utf8'));
 const answerKeys = JSON.parse(await readFile(new URL('./questionAnswers.json', folder), 'utf8'));

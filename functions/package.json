@@ -13,7 +13,8 @@
     "test:emulator:run": "node --test test/emulator.integration.cjs",
     "test:rules": "firebase emulators:exec --project demo-shieldupbuddy --only firestore \"npm run test:rules:run\"",
     "test:rules:run": "node --test test/firestore.rules.test.cjs",
-    "seed:content": "node scripts/seedLearningContent.mjs"
+    "seed:content": "node scripts/seedLearningContent.mjs",
+    "seed:reviewed:local": "node scripts/seedReviewedActivity.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.5.0",

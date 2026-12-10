@@ -27,7 +27,7 @@ function updateDoc(reference, data) {
   return reference.update(data);
 }
 
-const projectId = 'demo-shieldupbuddy';
+const projectId = process.env.GCLOUD_PROJECT || 'demo-shieldupbuddy';
 const suffix = randomUUID();
 let testEnv;
 let fixtureIds;
@@ -37,8 +37,8 @@ test.before(async () => {
   testEnv = await initializeTestEnvironment({
     projectId,
     firestore: {
-      host: '127.0.0.1',
-      port: 8080,
+      host: process.env.FIREBASE_EMULATOR_HOST || '127.0.0.1',
+      port: Number(process.env.FIRESTORE_EMULATOR_PORT || 8080),
       rules,
     },
   });
@@ -119,6 +119,26 @@ test('a learner can read their own profile and progress', async () => {
   const progress = await assertSucceeds(getDoc(doc(db, 'progress', `${learnerId}_phone`)));
   assert.equal(profile.data().displayName, 'Fictional Learner A');
   assert.equal(progress.data().userId, learnerId);
+});
+
+test('owner-filtered progress, attempt, and earned-badge queries satisfy the rules', async () => {
+  const { learnerId } = fixtureIds;
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+
+  const [progress, attempts, userBadges] = await Promise.all([
+    assertSucceeds(db.collection('progress').where('userId', '==', learnerId).get()),
+    assertSucceeds(db.collection('attempts').where('userId', '==', learnerId).get()),
+    assertSucceeds(db.collection('userBadges').where('userId', '==', learnerId).get()),
+  ]);
+  assert.equal(progress.size, 1);
+  assert.equal(attempts.size, 1);
+  assert.equal(userBadges.size, 1);
+
+  await Promise.all([
+    assertFails(db.collection('progress').where('userId', '==', fixtureIds.otherLearnerId).get()),
+    assertFails(db.collection('attempts').where('userId', '==', fixtureIds.otherLearnerId).get()),
+    assertFails(db.collection('userBadges').where('userId', '==', fixtureIds.otherLearnerId).get()),
+  ]);
 });
 
 test('a learner cannot read another user\'s progress or attempts', async () => {

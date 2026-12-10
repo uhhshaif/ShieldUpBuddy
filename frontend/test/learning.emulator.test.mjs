@@ -5,22 +5,29 @@ import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
+const projectId = process.env.GCLOUD_PROJECT || 'demo-shieldupbuddy';
+const emulatorHost = process.env.FIREBASE_EMULATOR_HOST || '127.0.0.1';
+const firestorePort = process.env.FIRESTORE_EMULATOR_PORT || '8080';
+const authPort = process.env.AUTH_EMULATOR_PORT || '9099';
 process.env.VITE_FIREBASE_API_KEY = 'fake-api-key';
-process.env.VITE_FIREBASE_AUTH_DOMAIN = 'demo-shieldupbuddy.firebaseapp.com';
-process.env.VITE_FIREBASE_PROJECT_ID = 'demo-shieldupbuddy';
-process.env.VITE_FIREBASE_STORAGE_BUCKET = 'demo-shieldupbuddy.appspot.com';
+process.env.VITE_FIREBASE_AUTH_DOMAIN = `${projectId}.firebaseapp.com`;
+process.env.VITE_FIREBASE_PROJECT_ID = projectId;
+process.env.VITE_FIREBASE_STORAGE_BUCKET = `${projectId}.appspot.com`;
 process.env.VITE_FIREBASE_MESSAGING_SENDER_ID = '123456789';
 process.env.VITE_FIREBASE_APP_ID = '1:123456789:web:stage545-test';
-process.env.VITE_USE_FIREBASE_EMULATORS = 'true';
-process.env.GCLOUD_PROJECT = 'demo-shieldupbuddy';
-process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
-process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
+process.env.VITE_FIREBASE_EMULATOR_HOST = emulatorHost;
+process.env.VITE_FIREBASE_AUTH_EMULATOR_PORT = authPort;
+process.env.VITE_FIREBASE_FIRESTORE_EMULATOR_PORT = firestorePort;
+process.env.VITE_FIREBASE_FUNCTIONS_EMULATOR_PORT = process.env.FUNCTIONS_EMULATOR_PORT || '5001';
+process.env.GCLOUD_PROJECT = projectId;
+process.env.FIRESTORE_EMULATOR_HOST = `${emulatorHost}:${firestorePort}`;
+process.env.FIREBASE_AUTH_EMULATOR_HOST = `${emulatorHost}:${authPort}`;
 
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getAuth: getAdminAuth } = require('firebase-admin/auth');
-const adminApp = initializeApp({ projectId: 'demo-shieldupbuddy' }, `stage545-frontend-test-${Date.now()}`);
+const adminApp = initializeApp({ projectId }, `stage545-frontend-test-${Date.now()}`);
 const adminDb = getFirestore(adminApp);
 const adminAuth = getAdminAuth(adminApp);
 
@@ -73,12 +80,19 @@ test('frontend loads questions by activity questionIds and completes the learner
     `Temp-${randomUUID()}!`,
   );
   learner = credential.user;
-  await firestoreApi.setDoc(firestoreApi.doc(firebase.db, 'users', learner.uid), {
+  const profile = await learning.ensureUserProfile(learner.uid, {
     displayName: 'Temporary Stage 5.4.5 Learner',
-    textSize: 'normal',
-    totalPoints: 0,
-    createdAt: firestoreApi.serverTimestamp(),
+    textSize: 'large',
   });
+  assert.equal(profile.displayName, 'Temporary Stage 5.4.5 Learner');
+  assert.equal(profile.textSize, 'large');
+  await learning.ensureUserProfile(learner.uid, { displayName: 'A different name', textSize: 'normal' });
+  let storedProfile = await adminDb.collection('users').doc(learner.uid).get();
+  assert.equal(storedProfile.data().displayName, 'Temporary Stage 5.4.5 Learner', 'profile repair must not replace existing profile fields');
+  assert.equal(storedProfile.data().totalPoints, 0);
+  await learning.saveReadingPreference(learner.uid, 'extra');
+  storedProfile = await adminDb.collection('users').doc(learner.uid).get();
+  assert.equal(storedProfile.data().textSize, 'extra');
 
   const topics = await learning.loadTopics();
   const phone = topics.find((topic) => topic.id === 'phone');

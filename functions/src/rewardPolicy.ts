@@ -21,6 +21,7 @@ export function calculateActivityReward(
   totalQuestions: number,
   activityType: string,
   alreadyCompleted: boolean,
+  previousBestScore = 0,
 ): RewardCalculation {
   if (!Number.isInteger(correctAnswers) || !Number.isInteger(totalQuestions)) {
     throw new TypeError('Answer counts must be integers.');
@@ -31,7 +32,7 @@ export function calculateActivityReward(
 
   const firstCompletion = !alreadyCompleted;
   const completionBonus = firstCompletion && ['scenario', 'scenario-quiz'].includes(activityType) ? 20 : 0;
-  const answerPoints = firstCompletion ? correctAnswers * 10 : 0;
+  const answerPoints = Math.max(0, correctAnswers - previousBestScore) * 10;
 
   return {
     score: correctAnswers,

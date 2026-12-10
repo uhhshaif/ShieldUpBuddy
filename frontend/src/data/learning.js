@@ -1,5 +1,5 @@
 import { httpsCallable } from 'firebase/functions';
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db, functions } from '../firebase.js';
 import { mapActivityQuestionSnapshots, validateActivityQuestionIds } from './questionValidation.js';
 
@@ -22,6 +22,39 @@ export async function loadTopics() {
       activities: (activitiesByTopic.get(topicDocument.id) ?? []).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     }))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+export async function ensureUserProfile(uid, { displayName, textSize = 'normal' } = {}) {
+  const profileRef = doc(db, 'users', uid);
+  const current = await getDoc(profileRef);
+  if (current.exists()) return current.data();
+
+  const candidateName = String(displayName ?? '').trim().slice(0, 60);
+  const safeName = candidateName.length >= 2 ? candidateName : 'Learner';
+  const safeTextSize = ['normal', 'large', 'extra'].includes(textSize) ? textSize : 'normal';
+  const newProfile = {
+    displayName: safeName,
+    textSize: safeTextSize,
+    totalPoints: 0,
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(profileRef, newProfile);
+    return { displayName: safeName, textSize: safeTextSize, totalPoints: 0 };
+  } catch (error) {
+    // Another tab may have created the profile after our initial read.
+    const afterCreate = await getDoc(profileRef);
+    if (afterCreate.exists()) return afterCreate.data();
+    throw error;
+  }
+}
+
+export async function saveReadingPreference(uid, textSize) {
+  if (!['normal', 'large', 'extra'].includes(textSize)) {
+    throw new Error('Choose one of the available reading sizes.');
+  }
+  await updateDoc(doc(db, 'users', uid), { textSize });
 }
 
 export async function loadActivityQuestions(activityId, questionIds) {

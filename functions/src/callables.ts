@@ -251,7 +251,11 @@ export const submitActivityAttempt = onCall(async (request) => {
     const existingCompleted = completedIds(currentProgressSnapshot.data());
     const alreadyCompleted = existingCompleted.includes(submission.activityId);
     const correctCount = answerResults.filter((result) => result.isCorrect).length;
-    const reward = calculateActivityReward(correctCount, answerResults.length, activity.type, alreadyCompleted);
+    const currentProgress = currentProgressSnapshot.data() ?? {};
+    const bestScores = currentProgress.bestScores ?? {};
+    const previousBestScore = Number.isInteger(bestScores[submission.activityId]) ? bestScores[submission.activityId] : 0;
+    const reward = calculateActivityReward(correctCount, answerResults.length, activity.type, alreadyCompleted, previousBestScore);
+    const nextBestScores = { ...bestScores, [submission.activityId]: Math.max(previousBestScore, correctCount) };
     const nextCompleted = alreadyCompleted ? existingCompleted : [...existingCompleted, submission.activityId];
 
     const beforeTopicComplete = topicIsComplete(requiredActivityIds, existingCompleted);
@@ -311,6 +315,7 @@ export const submitActivityAttempt = onCall(async (request) => {
       topicId,
       currentLevel: currentProgressSnapshot.data()?.currentLevel ?? 'beginner',
       completedActivityIds: nextCompleted,
+      bestScores: nextBestScores,
       updatedAt: FieldValue.serverTimestamp(),
     });
     if (reward.pointsAwarded > 0) transaction.update(userRef, { totalPoints });
