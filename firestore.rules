@@ -100,6 +100,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Rewards a learner has redeemed with points. Only trusted Functions create
+    // them (after checking the points balance); learners can read their own.
+    match /userRewards/{userRewardId} {
+      allow read: if owns(resource.data.userId);
+      allow write: if false;
+    }
+
     // Deny all collections not explicitly listed above.
     match /{document=**} {
       allow read, write: if false;

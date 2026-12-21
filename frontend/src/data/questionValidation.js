@@ -49,3 +49,16 @@ export function mapActivityQuestionSnapshots(activityId, questionIds, snapshots)
     return { ...question, id: questionId };
   });
 }
+
+/**
+ * Returns the question with its answer options in a random order, so the position of the
+ * correct answer gives nothing away. Answers are checked by option ID, never by position.
+ */
+export function withShuffledOptions(question, random = Math.random) {
+  const options = [...question.options];
+  for (let index = options.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1));
+    [options[index], options[swap]] = [options[swap], options[index]];
+  }
+  return { ...question, options };
+}

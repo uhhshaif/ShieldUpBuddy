@@ -1,5 +1,7 @@
 # Stage 5.2 — Secure answer validation and reward processing
 
+> **Historical record (6 December 2026).** This report is kept as it was written. Some status lines are now out of date: for example, activities are now published and AI question generation is now implemented. For the current state, see [CURRENT_STATUS_2026-12-21.md](CURRENT_STATUS_2026-12-21.md).
+
 ## Implemented scope
 
 The Functions backend exports two authenticated callable functions:

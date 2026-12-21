@@ -1,5 +1,7 @@
 # ShieldUpBuddy — Progress checkpoint (6 December 2026)
 
+> **Historical record (6 December 2026).** This report is kept as it was written. Some status lines are now out of date: for example, activities are now published and AI question generation is now implemented. For the current state, see [CURRENT_STATUS_2026-12-21.md](CURRENT_STATUS_2026-12-21.md).
+
 ## Completed today
 
 - Updated the root README to describe the existing Firebase-backed AP1 prototype instead of calling Firebase integration incomplete.

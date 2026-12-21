@@ -1,8 +1,9 @@
 import { getFirestore, FieldValue, type DocumentData, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
-import { calculateActivityReward, REQUIRED_TOPIC_IDS } from './rewardPolicy';
+import { calculateActivityReward, hasPassed, passMark, REQUIRED_TOPIC_IDS } from './rewardPolicy';
 import { assertAttemptReplayMatches } from './attemptReplay';
 import { consumeAnswerCheck, ANSWER_CHECK_LIMIT } from './answerCheckRateLimit';
+import { attemptSize, drawQuestions, DRAWS_COLLECTION } from './questionBank';
 
 const db = getFirestore();
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
@@ -93,6 +94,14 @@ function publishedActivityData(snapshot: QueryDocumentSnapshot | FirebaseFiresto
   return activity;
 }
 
+/** Learners may only use activities whose topic is switched on. */
+async function requireActiveTopic(topicId: string): Promise<void> {
+  const topicSnapshot = await db.collection('topics').doc(topicId).get();
+  if (!topicSnapshot.exists || topicSnapshot.data()?.active !== true) {
+    throw new HttpsError('failed-precondition', 'This activity is not available.');
+  }
+}
+
 function optionIds(question: DocumentData): string[] {
   if (!Array.isArray(question.options) || question.options.length < 2) {
     throw new HttpsError('failed-precondition', 'This activity has invalid question content.');
@@ -120,6 +129,56 @@ function topicIsComplete(required: string[], completed: string[]): boolean {
   return required.length > 0 && required.every((activityId) => completed.includes(activityId));
 }
 
+function bankOf(activity: DocumentData): string[] {
+  if (!Array.isArray(activity.questionIds) || activity.questionIds.length < 1 || activity.questionIds.length > 100) {
+    throw new HttpsError('failed-precondition', 'This activity has no valid question list.');
+  }
+  const ids = activity.questionIds.map((id: unknown) => requireId(id, 'Activity question ID')) as string[];
+  if (new Set(ids).size !== ids.length) throw new HttpsError('failed-precondition', 'This activity has no valid question list.');
+  return ids;
+}
+
+/** A bank larger than one attempt must be answered through a server-issued draw. */
+const usesDraws = (activity: DocumentData, bank: string[]) => attemptSize(activity) < bank.length;
+const drawRef = (uid: string, activityId: string) => db.collection(DRAWS_COLLECTION).doc(`${uid}_${activityId}`);
+
+function validDraw(draw: DocumentData | undefined, uid: string, activityId: string, bank: string[], size: number): string[] | null {
+  if (!draw || draw.userId !== uid || draw.activityId !== activityId || !Array.isArray(draw.questionIds)) return null;
+  const ids = draw.questionIds as unknown[];
+  if (ids.length !== size || ids.some((id) => typeof id !== 'string' || !bank.includes(id)) || new Set(ids).size !== ids.length) return null;
+  return ids as string[];
+}
+
+/**
+ * Starts an attempt: the server picks this attempt's questions from the level's bank
+ * (unseen ones first) and remembers them, so the browser cannot choose or swap questions.
+ */
+export const startActivityAttempt = onCall(async (request) => {
+  const uid = requireAuth(request);
+  const input = request.data as Record<string, unknown> | undefined;
+  if (!input || typeof input !== 'object' || Object.keys(input).some((key) => key !== 'activityId')) {
+    throw new HttpsError('invalid-argument', 'The activity request is malformed.');
+  }
+  const activityId = requireId(input.activityId, 'Activity ID');
+  const activity = publishedActivityData(await db.collection('activities').doc(activityId).get());
+  if (typeof activity.topicId !== 'string') throw new HttpsError('failed-precondition', 'This activity is not configured correctly.');
+  await requireActiveTopic(activity.topicId);
+  const bank = bankOf(activity);
+  const size = attemptSize(activity);
+  const attemptId = db.collection('attempts').doc().id;
+  const ref = drawRef(uid, activityId);
+  return db.runTransaction(async (transaction) => {
+    const previous = (await transaction.get(ref)).data();
+    const seen = Array.isArray(previous?.seenQuestionIds) ? previous.seenQuestionIds.filter((id: unknown): id is string => typeof id === 'string') : [];
+    const draw = drawQuestions(bank, seen, size);
+    transaction.set(ref, {
+      userId: uid, activityId, attemptId, questionIds: draw.questionIds, seenQuestionIds: draw.seenQuestionIds,
+      bankSize: bank.length, createdAt: FieldValue.serverTimestamp(), consumedAt: null,
+    });
+    return { attemptId, activityId, questionIds: draw.questionIds, totalQuestions: draw.questionIds.length, bankSize: bank.length };
+  });
+});
+
 export const checkActivityAnswer = onCall(async (request) => {
   const uid = requireAuth(request);
   await enforceAnswerCheckLimit(uid);
@@ -138,10 +197,13 @@ export const checkActivityAnswer = onCall(async (request) => {
   if (!Array.isArray(activity.questionIds) || !activity.questionIds.includes(questionId)) {
     throw new HttpsError('not-found', 'This question is not part of the activity.');
   }
-  const topicSnapshot = await db.collection('topics').doc(activity.topicId).get();
-  if (!topicSnapshot.exists || topicSnapshot.data()?.active !== true) {
-    throw new HttpsError('failed-precondition', 'This activity is not available.');
+  const bank = bankOf(activity);
+  if (usesDraws(activity, bank)) {
+    // Only the questions drawn for this learner's current attempt can be checked.
+    const drawn = validDraw((await drawRef(uid, activityId).get()).data(), uid, activityId, bank, attemptSize(activity));
+    if (!drawn?.includes(questionId)) throw new HttpsError('failed-precondition', 'This question is not part of your current attempt. Please start the level again.');
   }
+  await requireActiveTopic(activity.topicId);
 
   const [questionSnapshot, answerSnapshot] = await Promise.all([
     db.collection('questions').doc(questionId).get(),
@@ -196,15 +258,22 @@ export const submitActivityAttempt = onCall(async (request) => {
         score: prior.score,
         totalQuestions: prior.totalQuestions,
         pointsAwarded: prior.pointsAwarded,
+        answerPoints: typeof prior.answerPoints === 'number' ? prior.answerPoints : null,
+        passBonus: typeof prior.passBonus === 'number' ? prior.passBonus : null,
+        passed: typeof prior.passed === 'boolean' ? prior.passed : hasPassed(prior.score, prior.totalQuestions),
+        passMark: passMark(prior.totalQuestions),
+        previousBestScore: typeof prior.previousBestScore === 'number' ? prior.previousBestScore : null,
+        firstCompletion: prior.firstCompletedAttempt === true,
         totalPoints: currentUser.data()?.totalPoints ?? 0,
         newBadgeIds: [],
         replayed: true,
       };
     }
 
-    const [activitySnapshot, userSnapshot] = await Promise.all([
+    const [activitySnapshot, userSnapshot, drawSnapshot] = await Promise.all([
       transaction.get(activityRef),
       transaction.get(userRef),
+      transaction.get(drawRef(uid, submission.activityId)),
     ]);
     if (!userSnapshot.exists) {
       throw new HttpsError('failed-precondition', 'Your learning profile is missing. Please contact support before submitting this activity.');
@@ -215,11 +284,17 @@ export const submitActivityAttempt = onCall(async (request) => {
     if (!REQUIRED_TOPIC_IDS.includes(topicId as (typeof REQUIRED_TOPIC_IDS)[number])) {
       throw new HttpsError('failed-precondition', 'This activity is not linked to a required learning topic.');
     }
-    if (!Array.isArray(activity.questionIds) || activity.questionIds.length < 1 || activity.questionIds.length > 100) {
-      throw new HttpsError('failed-precondition', 'This activity has no valid question list.');
+    const bank = bankOf(activity);
+    const size = attemptSize(activity);
+    const draw = drawSnapshot.data();
+    const drawn = draw?.attemptId === submission.attemptId && draw?.consumedAt == null
+      ? validDraw(draw, uid, submission.activityId, bank, size) : null;
+    if (usesDraws(activity, bank) && !drawn) {
+      throw new HttpsError('failed-precondition', 'This attempt was not started on the server or has already been used. Please start the level again.');
     }
-    const questionIds = activity.questionIds.map((id: unknown) => requireId(id, 'Activity question ID')) as string[];
-    if (new Set(questionIds).size !== questionIds.length || questionIds.length !== submission.answers.length) {
+    // A level whose bank fits in one attempt (older sets) is answered in full, as before.
+    const questionIds = drawn ?? bank;
+    if (questionIds.length !== submission.answers.length) {
       throw new HttpsError('invalid-argument', 'Answer every activity question exactly once.');
     }
     const submittedByQuestion = new Map(submission.answers.map((answer) => [answer.questionId, answer.selectedOptionId]));
@@ -281,12 +356,15 @@ export const submitActivityAttempt = onCall(async (request) => {
     if (!bestScores || typeof bestScores !== 'object' || Array.isArray(bestScores)) {
       throw new HttpsError('failed-precondition', 'Saved best scores are invalid; contact support for recovery before retrying.');
     }
+    // Saved best scores may include activities that are no longer required
+    // (for example archived starter sets). Each one must still be a real
+    // activity of this topic with a score inside its question count.
     const savedActivityIds = Object.keys(bestScores);
-    if (savedActivityIds.some((id) => !requiredActivityIds.includes(id))) {
-      throw new HttpsError('failed-precondition', 'Saved best scores contain an unknown activity; contact support for recovery before retrying.');
+    if (savedActivityIds.length > 100) {
+      throw new HttpsError('failed-precondition', 'Saved best scores are invalid; contact support for recovery before retrying.');
     }
     const savedActivitySnapshots = await Promise.all(savedActivityIds.map((id) => transaction.get(db.collection('activities').doc(id))));
-    for (const [index, [id, value]] of Object.entries(bestScores).entries()) {
+    for (const [index, value] of Object.values(bestScores).entries()) {
       const savedActivity = savedActivitySnapshots[index].data();
       if (!savedActivitySnapshots[index].exists || savedActivity?.topicId !== topicId
         || !Array.isArray(savedActivity.questionIds) || savedActivity.questionIds.length < 1
@@ -298,7 +376,8 @@ export const submitActivityAttempt = onCall(async (request) => {
     const previousBestScore = (bestScores[submission.activityId] ?? 0) as number;
     const reward = calculateActivityReward(correctCount, answerResults.length, activity.type, alreadyCompleted, previousBestScore);
     const nextBestScores = { ...bestScores, [submission.activityId]: Math.max(previousBestScore, correctCount) };
-    const nextCompleted = alreadyCompleted ? existingCompleted : [...existingCompleted, submission.activityId];
+    // A level is completed only by passing it (or if it was already completed before the pass mark existed).
+    const nextCompleted = alreadyCompleted || !reward.passed ? existingCompleted : [...existingCompleted, submission.activityId];
 
     const beforeTopicComplete = topicIsComplete(requiredActivityIds, existingCompleted);
     const afterTopicComplete = topicIsComplete(requiredActivityIds, nextCompleted);
@@ -313,7 +392,7 @@ export const submitActivityAttempt = onCall(async (request) => {
       const effective = id === topicId ? nextCompleted : complete;
       return topicIsComplete(required, effective);
     });
-    const wasOverallComplete = REQUIRED_TOPIC_IDS.every((id, index) => {
+    const wasOverallComplete = REQUIRED_TOPIC_IDS.every((_topicId, index) => {
       const topic = topicSnapshots[index].data();
       const required = topic?.requiredActivityIds;
       return topicSnapshots[index].exists && topic?.active === true && Array.isArray(required)
@@ -345,16 +424,23 @@ export const submitActivityAttempt = onCall(async (request) => {
       score: reward.score,
       totalQuestions: reward.totalQuestions,
       pointsAwarded: reward.pointsAwarded,
+      answerPoints: reward.answerPoints,
+      passBonus: reward.passBonus,
+      passed: reward.passed,
+      passMark: reward.passMark,
+      previousBestScore,
       rewarded: reward.pointsAwarded > 0 || newBadgeIds.length > 0,
       firstCompletedAttempt: reward.firstCompletion,
       completedAt: FieldValue.serverTimestamp(),
     };
 
     transaction.create(attemptRef, attemptData);
+    if (drawn) transaction.update(drawSnapshot.ref, { consumedAt: FieldValue.serverTimestamp() });
     transaction.create(attemptDetailsRef, {
       userId: uid,
       activityId: submission.activityId,
       answerResults,
+      ...(drawn ? { drawnQuestionIds: drawn, bankSize: bank.length } : {}),
       createdAt: FieldValue.serverTimestamp(),
     });
     transaction.set(progressRefs[currentTopicIndex], {
@@ -380,6 +466,14 @@ export const submitActivityAttempt = onCall(async (request) => {
       score: reward.score,
       totalQuestions: reward.totalQuestions,
       pointsAwarded: reward.pointsAwarded,
+      answerPoints: reward.answerPoints,
+      passBonus: reward.passBonus,
+      passed: reward.passed,
+      passMark: reward.passMark,
+      previousBestScore,
+      bestScore: nextBestScores[submission.activityId],
+      levelCompleted: nextCompleted.includes(submission.activityId),
+      firstCompletion: reward.firstCompletion,
       totalPoints,
       newBadgeIds,
       replayed: false,

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   mapActivityQuestionSnapshots,
   validateActivityQuestionIds,
+  withShuffledOptions,
 } from '../src/data/questionValidation.js';
 
 const activityId = 'phone-call-quiz';
@@ -57,4 +58,19 @@ test('rejects missing documents, unexpected document IDs, wrong activities, and 
     () => mapActivityQuestionSnapshots(activityId, ['phone-q1'], [snapshot('phone-q1', { activityId, correctOptionId: 'secret' })]),
     /restricted answer data/i,
   );
+});
+
+test('answer options are shown in a random order but keep their IDs and text', () => {
+  const question = { id: 'q1', prompt: 'What should you do?', options: ['a', 'b', 'c', 'd'].map((id) => ({ id, text: `Option ${id}` })) };
+  const shuffled = withShuffledOptions(question, () => 0);
+  assert.deepEqual(shuffled.options.map((option) => option.id), ['b', 'c', 'd', 'a']);
+  assert.deepEqual(question.options.map((option) => option.id), ['a', 'b', 'c', 'd'], 'the loaded question is not changed');
+  assert.equal(shuffled.prompt, question.prompt);
+  const firstPosition = new Map();
+  for (let run = 0; run < 4000; run += 1) {
+    const id = withShuffledOptions(question).options[0].id;
+    firstPosition.set(id, (firstPosition.get(id) ?? 0) + 1);
+  }
+  for (const id of ['a', 'b', 'c', 'd']) assert.ok(firstPosition.get(id) > 800, `option ${id} is first about a quarter of the time`);
+  for (const option of shuffled.options) assert.equal(option.text, `Option ${option.id}`);
 });

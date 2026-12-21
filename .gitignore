@@ -4,9 +4,13 @@ functions/lib/
 .env
 .env.*
 !.env.example
+functions/.secret.local
+functions/.env.demo-shieldupbuddy
 .DS_Store
 # Firebase debug logs
 *-debug.log
 *.log
 # Local Firebase emulator data
 .local/
+# Old emulator exports (contain local test accounts)
+firebase-export-*/
