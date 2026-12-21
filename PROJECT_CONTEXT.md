@@ -56,7 +56,7 @@ The project has four objectives:
 
 2. To identify common online threats, cybersecurity awareness needs and usability requirements of elderly Malaysian users through surveys and/or interviews involving elderly individuals, family members and caregivers.
 
-3. To design and develop a prototype of ShieldUpBuddy (Academic Project I), a gamified application with scenario-based learning, quizzes, rewards and adaptive difficulty.
+3. To design and develop a prototype of ShieldUpBuddy (Academic Project I), a gamified application with scenario-based learning, quizzes, rewards and learner-controlled difficulty categories. Automatic adaptive difficulty is reserved for AP2.
 
 4. To evaluate the usability (System Usability Scale) and the learning effect (pre/post awareness test) of ShieldUpBuddy with elderly participants.
 
@@ -103,6 +103,8 @@ Responsibilities:
 - Check clarity and suitability for elderly learners.
 - Check relevance to the Malaysian context.
 - Approve or reject educational content.
+
+> **Changed during development:** see section 24, change C3. The text above is kept as written in the report.
 
 A restricted review process may be used instead of a complete administrator dashboard.
 
@@ -205,11 +207,13 @@ The report specifies the following proposed technologies.
 ## Artificial Intelligence
 
 - External AI API.
-- The exact provider, model, pricing and deployment arrangement remain subject to technical feasibility and supervisor confirmation.
+- Google Gemini is the initial AP1 provider; the model name is configurable for local development.
+
+> **Changed during development:** see section 24, change C4. The text above is kept as written in the report.
 
 ## Adaptive Difficulty
 
-- Deterministic, rule-based adaptive difficulty.
+- Learner-controlled Easy, Medium and Hard question categories in AP1; automatic adaptive difficulty is reserved for AP2.
 - May be implemented using JavaScript in the backend.
 - A separate Python machine-learning service is not required by the current report.
 
@@ -249,23 +253,15 @@ Do not silently change requirement IDs or introduce unrelated functional require
 
 # 7. NON-FUNCTIONAL REQUIREMENTS
 
-Preserve the requirements from Table 5.2.
+The following five requirements supersede the previous 12-item list.
 
-| ID | Category | Required behaviour |
+| ID | Category | Description |
 |---|---|---|
-| NFR01 | Usability | Provide consistent navigation, clearly labelled controls and simple instructions. |
-| NFR02 | Accessibility | Provide readable text, adequate contrast, large interactive controls and adjustable text size. |
-| NFR03 | Responsive Design | Adapt ordinary learning content to smartphone, tablet and desktop widths without horizontal scrolling. |
-| NFR04 | Compatibility | Support selected modern versions of Chrome, Edge, Firefox and Safari, subject to testing. |
-| NFR05 | Performance | Keep routine learning interactions responsive and show loading status for operations that take longer. |
-| NFR06 | Security | Use authenticated sessions, encrypted communication and appropriate access control. |
-| NFR07 | Privacy | Minimise personal information and restrict access to individual learning records. |
-| NFR08 | Reliability | Persist attempts, progress and rewards consistently and prevent duplicate reward processing. |
-| NFR09 | Maintainability | Organise the application into modular and reusable components. |
-| NFR10 | Content Accuracy | Review scenarios, answers and AI-generated explanations before publication. |
-| NFR11 | Error Handling | Display clear error messages and allow safe retry where appropriate. |
-| NFR12 | Learning Flexibility | Allow activities to be completed at the user's own pace without compulsory time limits. |
-
+| NFR01 | Usability | Provide simple navigation, clearly labelled controls and easy-to-understand instructions suitable for elderly users. |
+| NFR02 | Accessibility | Provide readable text, sufficient colour contrast, large interactive controls and adjustable text sizes. |
+| NFR03 | Responsive Design | Adapt the application to smartphone, tablet and desktop screens without horizontal scrolling or loss of functionality. |
+| NFR04 | Security and Privacy | Protect user accounts and personal learning records through authenticated access, appropriate access controls and secure communication. |
+| NFR05 | Reliability and Performance | Save learning progress, quiz attempts and rewards accurately, prevent duplicate reward processing and provide responsive interactions with clear loading and error messages. |
 # 8. USER INTERFACE AND ACCESSIBILITY
 
 The application is designed for elderly Malaysians.
@@ -407,6 +403,8 @@ Responsibilities:
 - Review generated educational content.
 - Approve or reject draft material.
 - Ensure only approved content is published.
+
+> **Changed during development:** see section 24, change C3. The text above is kept as written in the report.
 
 ## Security requirements
 
@@ -576,7 +574,7 @@ The learner workflow must follow the report's Figure 5.5.
 11. When the activity is completed, the backend records the attempt.
 12. Points and progress are updated.
 13. Badge criteria are checked.
-14. Adaptive difficulty is evaluated for subsequent activities.
+14. The learner may manually choose Easy, Medium or Hard for a later activity. AP1 does not automatically change or recommend difficulty from past scores.
 15. A completion summary is displayed.
 16. The user may return to the dashboard or continue learning.
 
@@ -601,6 +599,8 @@ Follow the proposed reward rules in Table 5.7.
 | Complete all required activities in a topic | Award the corresponding topic badge once |
 | Complete all seven topics | Award an overall completion badge once |
 
+> **Changed during development:** see section 24, change C2 (points and pass mark) and C5 (rewards shop). The text above is kept as written in the report.
+
 ## Additional rules
 
 - Incorrect answers must never deduct existing points.
@@ -616,64 +616,30 @@ These are proposed initial reward values, not empirically validated values.
 
 Do not silently change the proposed values.
 
-# 14. RULE-BASED ADAPTIVE DIFFICULTY
+# 14. ADAPTIVE DIFFICULTY — AP2
 
-This is an important feature of ShieldUpBuddy.
+Automatic, performance-based difficulty adjustment is reserved for Academic Project II (AP2). It is not part of AP1.
 
-The report specifies a deterministic rule-based adaptive mechanism.
+For AP1, each topic offers separate Easy (Stage 1), Medium (Stage 2) and Hard (Stage 3) question sets. Learners choose a level themselves. Past scores must not change or recommend the selected level. The three AP1 categories are independent content sets, not algorithmic steps.
 
-It does NOT require a separate machine-learning model.
+The performance window and thresholds below remain proposed AP2 design details only. They must not be implemented in AP1.
 
-## 14.1 Difficulty Levels
+## 14.1 Proposed AP2 performance evaluation
 
-**Beginner**
-- Basic cybersecurity concepts.
-- Easily recognisable warning signs.
-
-**Intermediate**
-- More detailed scenarios.
-- Require users to evaluate several warning signs.
-
-**Advanced**
-- More complex simulated situations.
-- Require users to apply previously acquired cybersecurity knowledge.
-
-A new learner starts at Beginner for each cybersecurity topic.
-
-## 14.2 Performance Evaluation
-
-After a scored activity is completed, the backend calculates accuracy using the most recent five eligible scored answers in the selected topic.
-
-If fewer than five answers are available, the current difficulty remains unchanged.
-
-Formula:
+After a scored activity, the AP2 backend may calculate accuracy using the most recent five eligible scored answers in the selected topic. Fewer than five answers means the current difficulty remains unchanged.
 
 Accuracy = (Number of correct answers / Number of evaluated answers) × 100
 
-## 14.3 Difficulty Adjustment Rules
+## 14.2 Proposed AP2 adjustment rules
 
-| Recent accuracy | Difficulty adjustment |
+| Recent accuracy | Proposed AP2 adjustment |
 |---|---|
 | 80% or higher | Increase by one level, up to Advanced |
-| 60% to below 80% | Retain the current difficulty |
+| 60% to below 80% | Retain the current level |
 | Below 60% | Decrease by one level, down to Beginner |
 | Fewer than five scored answers | Retain the current level |
 
-## 14.4 Important Implementation Rules
-
-- Evaluate performance separately for each cybersecurity topic.
-- Use the most recent five eligible scored answers.
-- Do not adjust difficulty if fewer than five eligible answers are available.
-- Apply the updated difficulty to the next learning activity.
-- Never change difficulty during an activity.
-- Limit each adjustment to one level.
-- Beginner is the minimum level.
-- Advanced is the maximum level.
-- Keep the mechanism deterministic and explainable.
-- Do not use AI to decide the difficulty level.
-
-The five-answer window and thresholds are proposed heuristics that will be assessed during prototype testing.
-
+These thresholds are proposals for AP2 evaluation, not AP1 behaviour.
 # 15. AI CONTENT GENERATION AND VALIDATION
 
 AI is used to support the generation of varied cybersecurity educational scenarios and explanatory feedback.
@@ -714,6 +680,8 @@ Follow the proposed workflow in Figure 5.8.
 7. Rejected material is revised or discarded.
 8. Only approved material is published.
 9. Learners use approved scenarios and reviewed explanations.
+
+> **Changed during development:** see section 24, change C3 and C4. The text above is kept as written in the report.
 
 ## 15.3 Review Criteria
 
@@ -789,15 +757,17 @@ Follow the proposed stages in Table 5.10.
 - Award badges.
 - Apply backend validation.
 
-## Stage 6 — Adaptive Difficulty
+## Stage 6 — Adaptive Difficulty (AP2)
 
 - Implement the proposed performance-based rules.
 - Test the accuracy thresholds.
 - Test the difficulty boundaries.
 
-## Stage 7 — AI Content Workflow
+## Stage 7 — AI Content Workflow (AP1)
 
 - Demonstrate reviewed AI-generated content.
+
+> **Changed during development:** see section 24, change C3. The text above is kept as written in the report.
 - Implement secure API integration where feasible.
 
 ## Stage 8 — Integration and Refinement
@@ -808,7 +778,9 @@ Follow the proposed stages in Table 5.10.
 
 ## AP1 scope limitation
 
-The initial prototype may contain a limited set of representative learning activities.
+For this AP1 learning-content phase, include all seven topics, each with learner-selected Easy, Medium and Hard categories and three questions per set by default (21 topic-level sets, 63 questions). Keep the configured question count adjustable. Missions and automatic adaptive difficulty remain outside this AP1 phase.
+
+> **Changed during development:** see section 24, change C1. The text above is kept as written in the report.
 
 All seven cybersecurity topics remain within the overall project scope, but the number of fully developed activities and depth of AP1 implementation must be confirmed with the supervisor.
 
@@ -822,12 +794,12 @@ Follow the preliminary system test plan in Table 5.11.
 |---|---|---|---|
 | TC01 | FR01–FR02 | Register, log in and log out using valid test data. | A valid session is established and terminated correctly. |
 | TC02 | FR03–FR08 | Select a topic, submit answers and complete a learning activity. | Approved content, explanations and completion summary are displayed. |
-| TC03 | FR09–FR11, NFR08 | Complete an activity and retry the same submission. | Points and progress are recorded once, and badges are not duplicated. |
-| TC04 | FR12 | Test fewer than five answers, accuracy thresholds and difficulty boundaries. | Difficulty is retained, increased or decreased according to the proposed rules. |
-| TC05 | FR13–FR14, NFR10 | Submit invalid, rejected and approved draft content. | Only approved and valid content is available to learners. |
-| TC06 | FR15, NFR01–NFR04 | Increase text size and test narrow, medium and wide layouts. | Content remains readable and controls remain accessible. |
-| TC07 | NFR06–NFR07 | Attempt to access another test user's records or restricted content. | Unauthorised access is denied. |
-| TC08 | NFR05, NFR11–NFR12 | Simulate a failed request or delayed response. | Clear status information is displayed, and retries do not duplicate rewards. |
+| TC03 | FR09–FR11, NFR05 | Complete an activity and retry the same submission. | Points and progress are recorded once, and badges are not duplicated. |
+| TC04 | FR12 (AP2) | Test fewer than five answers, accuracy thresholds and difficulty boundaries. | Difficulty is retained, increased or decreased according to the proposed rules. |
+| TC05 | FR13–FR14, NFR04 | Submit invalid, rejected and approved draft content. | Only approved and valid content is available to learners. |
+| TC06 | FR15, NFR01–NFR03 | Increase text size and test narrow, medium and wide layouts. | Content remains readable and controls remain accessible. |
+| TC07 | NFR04 | Attempt to access another test user's records or restricted content. | Unauthorised access is denied. |
+| TC08 | NFR05 | Simulate a failed request or delayed response. | Clear status information is displayed, and retries do not duplicate rewards. |
 
 These are proposed test cases and expected results.
 
@@ -1052,3 +1024,64 @@ Do not silently change:
 - The project's out-of-scope functionalities.
 
 The goal is to develop an accessible, functional and demonstrable Academic Project I prototype that accurately reflects the ShieldUpBuddy academic report.
+
+# 24. APPROVED CHANGES DURING DEVELOPMENT
+
+This section records where the built prototype differs on purpose from the requirements above. The original requirement text is kept unchanged, so it still matches the submitted report. Each change below was made at the student's request during development. **Supervisor confirmation is still needed for each one**, and the academic report should be updated to describe what was built.
+
+When a requirement above conflicts with a change listed here, follow the change here. Do not make any further change to requirements without the student's explicit confirmation.
+
+## C1 — Question banks instead of three-question sets
+
+- **Report / section 17:** three questions per set by default (21 sets, 63 questions), with the question count adjustable.
+- **Built:** each of the 21 levels has a bank of 15 questions (315 in total).
+  - Each try shows 5 questions drawn at random on the server, unseen questions first, so three tries show all 15.
+  - The answer choices appear in a new random order on every try. Answers are still checked by option ID, so the order never affects scoring.
+- **Why:** learners can repeat a level without seeing the same questions, and the answer position or length gives nothing away.
+- **When:** the bank target of 15 was confirmed by the student on 20 December 2026; answer shuffling was added on 21 December 2026.
+
+## C2 — Points rules and pass mark
+
+- **Report / section 13 (Table 5.7):** 10 points per correct answer; 20 additional points for a completed scenario; badges when all required activities are complete.
+- **Built:**
+  - **Pass mark:** a level is passed at 60% (3 of 5).
+  - **Answer points:** 10 points for each correct answer above the learner's saved best score on that level.
+  - **Pass bonus:** a one-time 20-point bonus the first time a level is passed. The maximum is 70 points per level.
+  - **Never lost:** points are never deducted.
+  - **Badges:** a topic badge needs every published level in the topic to be passed, and the overall badge needs all seven topics. Badges are awarded once and never revoked.
+- **Why:** repeated practice can still earn points for real improvement but cannot farm points, and completing a level now means passing it.
+- **What stays the same:** the reward values (10 and 20 points) and the rules in section 13 "Additional rules". The mission value (50 points) is unused, because missions are out of scope.
+
+## C3 — Automatic validation instead of human approval before publication
+
+- **Report / sections 3.2, 10.6, 15.2 (Figure 5.8):** an authorised reviewer approves or rejects each AI draft before publication.
+- **Built:** an admin starts generation on the backend. Each set must pass all of these checks before it is published automatically:
+  - structural checks;
+  - deterministic content checks (no links, e-mail addresses, phone numbers other than 997, placeholders or "all of the above");
+  - a similarity check against existing questions;
+  - a second, strict Gemini call that acts as the checker for answer correctness, safe advice, topic, difficulty, elderly-friendly language and Malaysian context.
+
+  A set that fails any check is never published. Human oversight remains through admin tools: correct, retire, disable, archive and restore, all logged in `questionSetAdminLog`. A manual read-through of all 315 questions was also done on 21 December 2026. The earlier reviewer role and review screen were retired on 19 December 2026.
+- **Why:** to keep a single admin workflow feasible for AP1 while still never publishing unchecked content.
+- **Report note:** this differs most from the report's methodology. Explain it in the report and confirm it with the supervisor.
+
+## C4 — Questions written with an AI assistant (Claude)
+
+- **Report / sections 5, 15:** Google Gemini is the AI provider.
+- **Built:**
+  - **Gemini:** 132 questions were generated by Gemini in the app.
+  - **Claude:** 183 questions were written outside the app with an AI assistant (Claude) to replace questions that retold another question or did not fit their level. They are labelled `source: 'claude-authored'` on each question and on the level's `questionSources`. They passed the same automatic checks, and Gemini checked their answers when they were added (21 December 2026).
+  - **Later fix:** their wrong answers were rewritten through the logged `correct` command so the right answer is not the longest choice.
+- **Rule:** never label `claude-authored` content as Gemini output. State this in the report.
+
+## C5 — Rewards shop (extension)
+
+- **Report / section 13:** points and badges.
+- **Built:** learners can spend points on in-app extras only:
+  - profile pictures;
+  - colour styles;
+  - interactive scam story cards;
+  - a printable certificate.
+
+  Spending uses a separate balance (`pointsSpent`), so `totalPoints` never decreases. No real-world vouchers or prizes are offered, so the feature never resembles a "claim your prize" scam.
+- **Why:** to give points a purpose for elderly learners, in line with "rewards should encourage learning rather than competition".

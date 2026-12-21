@@ -49,6 +49,7 @@ test.before(async () => {
     const otherLearnerId = `learner-b-${suffix}`;
     const activityId = `published-${suffix}`;
     const draftActivityId = `draft-${suffix}`;
+    const draftQuestionId = `draft-question-${suffix}`;
     const questionId = `question-${suffix}`;
     const keyBearingQuestionId = `question-key-bearing-${suffix}`;
 
@@ -84,7 +85,7 @@ test.before(async () => {
         topicId: `topic-${suffix}`, type: 'scenario-quiz', status: 'published', questionIds: [questionId, keyBearingQuestionId],
       }),
       setDoc(doc(adminDb, 'activities', draftActivityId), {
-        topicId: `topic-${suffix}`, type: 'scenario-quiz', status: 'available', questionIds: [questionId],
+        topicId: `topic-${suffix}`, type: 'scenario-quiz', difficulty: 'medium', status: 'draft', questionIds: [draftQuestionId],
       }),
       setDoc(doc(adminDb, 'questions', questionId), {
         activityId, prompt: 'Fictional test question?', options: [{ id: 'a', text: 'Option A' }],
@@ -94,9 +95,12 @@ test.before(async () => {
         options: [{ id: 'a', text: 'Option A' }], correctOptionId: 'a',
       }),
       setDoc(doc(adminDb, 'questionAnswers', questionId), { correctOptionId: 'a' }),
+      setDoc(doc(adminDb, 'questions', draftQuestionId), {
+        activityId: draftActivityId, prompt: 'Draft-only question?', options: [{ id: 'a', text: 'Private draft option' }],
+      }),
     ]);
 
-    fixtureIds = { learnerId, otherLearnerId, activityId, draftActivityId, questionId, keyBearingQuestionId };
+    fixtureIds = { learnerId, otherLearnerId, activityId, draftActivityId, draftQuestionId, questionId, keyBearingQuestionId };
   });
 });
 
@@ -232,21 +236,44 @@ test('learners can read active topics and published activity content', async () 
   await assertSucceeds(getDoc(doc(db, 'questions', questionId)));
 });
 
-test('learners cannot read unpublished activities or their questions', async () => {
-  const { learnerId, draftActivityId, questionId } = fixtureIds;
+test('learners cannot read drafts or publish content from a client', async () => {
+  const { learnerId, draftActivityId, draftQuestionId } = fixtureIds;
   const db = testEnv.authenticatedContext(learnerId).firestore();
 
   await assertFails(getDoc(doc(db, 'activities', draftActivityId)));
-  await testEnv.withSecurityRulesDisabled(async (context) => {
-    await setDoc(doc(context.firestore(), 'questions', `draft-question-${suffix}`), {
-      activityId: draftActivityId, prompt: 'Unpublished fictional question?', options: [{ id: 'a', text: 'A' }],
-    });
-  });
-  await assertFails(getDoc(doc(db, 'questions', `draft-question-${suffix}`)));
+  await assertFails(getDoc(doc(db, 'questions', draftQuestionId)));
+  await assertFails(updateDoc(doc(db, 'activities', draftActivityId), { status: 'published' }));
+  await assertFails(setDoc(doc(db, 'activities', `client-published-${suffix}`), { status: 'published' }));
 
   // The published question does not expose its restricted answer key either.
-  const publishedQuestion = await assertSucceeds(getDoc(doc(db, 'questions', questionId)));
+  const publishedQuestion = await assertSucceeds(getDoc(doc(db, 'questions', fixtureIds.questionId)));
   assert.equal(Object.hasOwn(publishedQuestion.data(), 'correctOptionId'), false);
+});
+
+test('an admin claim grants no client-side generation, publishing or answer-key access', async () => {
+  const { draftActivityId, draftQuestionId, questionId } = fixtureIds;
+  const db = testEnv.authenticatedContext(`admin-${suffix}`, { admin: true }).firestore();
+
+  // Generation, publishing and set management happen only in trusted backend code, never a browser.
+  await assertFails(getDoc(doc(db, 'activities', draftActivityId)));
+  await assertFails(getDoc(doc(db, 'questions', draftQuestionId)));
+  await assertFails(updateDoc(doc(db, 'activities', draftActivityId), { status: 'published' }));
+  await assertFails(setDoc(doc(db, 'activities', `admin-published-${suffix}`), { status: 'published' }));
+  await assertFails(updateDoc(doc(db, 'topics', `topic-${suffix}`), { requiredActivityIds: [draftActivityId] }));
+  await assertFails(getDoc(doc(db, 'questionAnswers', questionId)));
+  await assertFails(setDoc(doc(db, 'questionGenerationLimits', `admin-${suffix}`), { timestamps: [] }));
+});
+
+test('generation status, errors and admin logs are hidden from every client', async () => {
+  for (const db of [
+    testEnv.authenticatedContext(fixtureIds.learnerId).firestore(),
+    testEnv.authenticatedContext(`admin-${suffix}`, { admin: true }).firestore(),
+  ]) {
+    await assertFails(getDoc(doc(db, 'questionSetJobs', 'ai-phone-easy-v1')));
+    await assertFails(setDoc(doc(db, 'questionSetJobs', 'ai-phone-easy-v1'), { state: 'published' }));
+    await assertFails(getDoc(doc(db, 'questionSetAdminLog', `log-${suffix}`)));
+    await assertFails(setDoc(doc(db, 'questionSetAdminLog', `log-${suffix}`), { action: 'forged' }));
+  }
 });
 
 test('learners cannot read key-bearing questions or list the questions collection', async () => {
@@ -267,4 +294,21 @@ test('learners cannot read key-bearing questions or list the questions collectio
       .where('correctOptionId', '==', 'a')
       .get(),
   );
+});
+
+test('learners can read only their own redeemed rewards and can never grant, spend or equip rewards from the client', async () => {
+  const { learnerId, otherLearnerId } = fixtureIds;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'userRewards', `${learnerId}_avatar-kopi`), { userId: learnerId, rewardId: 'avatar-kopi', type: 'avatar', cost: 50 });
+    await setDoc(doc(context.firestore(), 'userRewards', `${otherLearnerId}_avatar-kopi`), { userId: otherLearnerId, rewardId: 'avatar-kopi', type: 'avatar', cost: 50 });
+  });
+  const db = testEnv.authenticatedContext(learnerId).firestore();
+  await assertSucceeds(getDoc(doc(db, 'userRewards', `${learnerId}_avatar-kopi`)));
+  await assertSucceeds(db.collection('userRewards').where('userId', '==', learnerId).get());
+  await assertFails(getDoc(doc(db, 'userRewards', `${otherLearnerId}_avatar-kopi`)));
+  await assertFails(db.collection('userRewards').where('userId', '==', otherLearnerId).get());
+  await assertFails(setDoc(doc(db, 'userRewards', `${learnerId}_certificate-scam-smart`), { userId: learnerId, rewardId: 'certificate-scam-smart', type: 'certificate', cost: 0 }));
+  await assertFails(updateDoc(doc(db, 'userRewards', `${learnerId}_avatar-kopi`), { cost: 0 }));
+  await assertFails(updateDoc(doc(db, 'users', learnerId), { pointsSpent: 0 }));
+  await assertFails(updateDoc(doc(db, 'users', learnerId), { 'equipped.avatar': 'avatar-kopi' }));
 });

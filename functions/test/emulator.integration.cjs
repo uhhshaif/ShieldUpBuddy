@@ -75,6 +75,19 @@ test('callables enforce validation and award a first completion once under retry
   const learner = await createLearner();
   const correctAnswers = questionIds.map((questionId, index) => ({ questionId, selectedOptionId: optionIds[index][0] }));
 
+  const unauthorizedCoverage = await call('getQuestionGenerationStatus', null, {});
+  assert.equal(unauthorizedCoverage.body.error.status, 'UNAUTHENTICATED');
+  const unauthorizedDraft = await call('generateQuestionSet', null, { topicId: 'phone', difficulty: 'easy' });
+  assert.equal(unauthorizedDraft.body.error.status, 'UNAUTHENTICATED');
+  // Learners are not reviewers: they are denied before input validation
+  // (reviewer validation paths are covered in reviewerAuth.emulator.cjs).
+  const learnerCoverage = await call('getQuestionGenerationStatus', learner.idToken, {});
+  assert.equal(learnerCoverage.body.error.status, 'PERMISSION_DENIED');
+  const invalidDraftRequest = await call('generateQuestionSet', learner.idToken, { topicId: 'unknown-topic', difficulty: 'easy' });
+  assert.equal(invalidDraftRequest.body.error.status, 'PERMISSION_DENIED');
+  const invalidDraftDifficulty = await call('generateQuestionSet', learner.idToken, { topicId: 'phone', difficulty: 'adaptive' });
+  assert.equal(invalidDraftDifficulty.body.error.status, 'PERMISSION_DENIED');
+
   const unchecked = await call('checkActivityAnswer', learner.idToken, {
     activityId, questionId: questionIds[0], selectedOptionId: optionIds[0][1],
   });
@@ -133,8 +146,11 @@ test('callables enforce validation and award a first completion once under retry
     activityId, attemptId: `attempt-wrong-${suffix}`, answers: allWrong,
   });
   assert.equal(wrongFirstAttempt.body.result.score, 0);
-  assert.equal(wrongFirstAttempt.body.result.pointsAwarded, 20);
-  assert.equal(wrongFirstAttempt.body.result.totalPoints, 20);
+  assert.equal(wrongFirstAttempt.body.result.pointsAwarded, 0, 'below the pass mark: no bonus, no answer points');
+  assert.equal(wrongFirstAttempt.body.result.passed, false);
+  assert.equal(wrongFirstAttempt.body.result.levelCompleted, false);
+  assert.equal(wrongFirstAttempt.body.result.totalPoints, 0);
+  assert.deepEqual((await db.collection('progress').doc(`${practiceLearner.localId}_phone`).get()).data().completedActivityIds, [], 'a failed attempt does not complete the level');
 
   const improvedAnswers = questionIds.map((questionId, index) => ({
     questionId, selectedOptionId: index < 2 ? optionIds[index][0] : optionIds[index][1],
@@ -143,13 +159,28 @@ test('callables enforce validation and award a first completion once under retry
     activityId, attemptId: `attempt-improved-${suffix}`, answers: improvedAnswers,
   });
   assert.equal(improved.body.result.score, 2);
-  assert.equal(improved.body.result.pointsAwarded, 0);
+  assert.equal(improved.body.result.passed, true, '2 of 3 meets the 60% pass mark');
+  assert.equal(improved.body.result.answerPoints, 20);
+  assert.equal(improved.body.result.passBonus, 20);
+  assert.equal(improved.body.result.pointsAwarded, 40, 'two new correct answers plus the first-pass bonus');
+  assert.equal(improved.body.result.levelCompleted, true);
+  const perfectAnswers = questionIds.map((questionId, index) => ({ questionId, selectedOptionId: optionIds[index][0] }));
+  const perfectRetry = await call('submitActivityAttempt', practiceLearner.idToken, {
+    activityId, attemptId: `attempt-perfect-retry-${suffix}`, answers: perfectAnswers,
+  });
+  assert.equal(perfectRetry.body.result.score, 3);
+  assert.equal(perfectRetry.body.result.pointsAwarded, 10);
+  const sameScoreRetry = await call('submitActivityAttempt', practiceLearner.idToken, {
+    activityId, attemptId: `attempt-same-score-${suffix}`, answers: perfectAnswers,
+  });
+  assert.equal(sameScoreRetry.body.result.pointsAwarded, 0);
   const lower = await call('submitActivityAttempt', practiceLearner.idToken, {
     activityId, attemptId: `attempt-lower-${suffix}`, answers: allWrong,
   });
   assert.equal(lower.body.result.pointsAwarded, 0);
   const progress = (await db.collection('progress').doc(`${practiceLearner.localId}_phone`).get()).data();
-  assert.equal(progress.bestScores[activityId], 2);
+  assert.equal(progress.bestScores[activityId], 3);
+  assert.equal((await db.collection('users').doc(practiceLearner.localId).get()).data().totalPoints, 50);
 
   const invalidBestLearner = await createLearner();
   await db.collection('progress').doc(`${invalidBestLearner.localId}_phone`).set({

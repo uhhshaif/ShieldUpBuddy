@@ -1,5 +1,7 @@
 # Stage 5.3 — Firestore security rules verification
 
+> **Historical record (6 December 2026).** This report is kept as it was written. Some status lines are now out of date: for example, activities are now published and AI question generation is now implemented. For the current state, see [CURRENT_STATUS_2026-12-21.md](CURRENT_STATUS_2026-12-21.md).
+
 ## Purpose and method
 
 Stage 5.2's callable integration tests use the Firebase Admin SDK. Admin SDK requests bypass Firestore security rules, so those tests alone cannot verify client access controls. Stage 5.3 adds automated tests using Firebase Rules Unit Testing contexts and the Firestore client SDK against the local Firestore emulator. Test users and documents are fictional and isolated to the emulator.

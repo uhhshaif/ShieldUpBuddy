@@ -1,17 +1,21 @@
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, rename, stat } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+const localRoot = resolve(projectRoot, '.local');
 const exportPath = resolve(projectRoot, '.local/emulator-data');
-await mkdir(resolve(projectRoot, '.local'), { recursive: true });
+const exportId = `${Date.now()}-${process.pid}`;
+const stagingPath = resolve(localRoot, `emulator-data-next-${exportId}`);
+const previousPath = resolve(localRoot, `emulator-data-previous-${exportId}`);
+await mkdir(localRoot, { recursive: true });
 
 const child = spawn('firebase', [
   'emulators:export',
   '--project', 'demo-shieldupbuddy',
   '--only', 'auth,firestore',
-  '--force', exportPath,
+  stagingPath,
 ], {
   cwd: projectRoot,
   env: process.env,
@@ -28,28 +32,46 @@ for (const stream of [child.stdout, child.stderr]) {
   });
 }
 
-child.on('error', (error) => {
-  console.error(`Could not export emulator data: ${error.message}`);
-  process.exitCode = 1;
+const exitCode = await new Promise((resolveExit, reject) => {
+  child.once('error', reject);
+  child.once('exit', (code) => resolveExit(code ?? 1));
 });
 
-child.on('exit', async (code) => {
-  if (code === 0) return;
+const exportFiles = [
+  resolve(stagingPath, 'firebase-export-metadata.json'),
+  resolve(stagingPath, 'auth_export/accounts.json'),
+  resolve(stagingPath, 'firestore_export/firestore_export.overall_export_metadata'),
+];
+const exportIsComplete = output.includes('Export complete') && await Promise.all(
+  exportFiles.map(async (path) => {
+    try { return (await stat(path)).size > 0; } catch { return false; }
+  }),
+).then((checks) => checks.every(Boolean));
 
-  const exportFiles = [
-    resolve(exportPath, 'firebase-export-metadata.json'),
-    resolve(exportPath, 'auth_export/accounts.json'),
-    resolve(exportPath, 'firestore_export/firestore_export.overall_export_metadata'),
-  ];
-  const exportIsComplete = output.includes('Export complete') && await Promise.all(
-    exportFiles.map(async (path) => {
-      try { return (await stat(path)).size > 0; } catch { return false; }
-    }),
-  ).then((checks) => checks.every(Boolean));
-
+if (!exportIsComplete || exitCode !== 0) {
   if (exportIsComplete) {
-    console.log('Export files are complete. Firebase CLI reported a Windows Node shutdown assertion after the export finished.');
-    return;
+    console.log('Export files are complete. Firebase CLI reported a Windows Node shutdown assertion after export.');
+  } else {
+    throw new Error(`Firebase emulator export did not complete (exit code ${exitCode}). The previous saved snapshot was kept.`);
   }
-  process.exitCode = code ?? 1;
-});
+}
+
+let previousSnapshotMoved = false;
+try {
+  try {
+    await stat(exportPath);
+    await rename(exportPath, previousPath);
+    previousSnapshotMoved = true;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  await rename(stagingPath, exportPath);
+} catch (error) {
+  if (previousSnapshotMoved) await rename(previousPath, exportPath).catch(() => {});
+  throw error;
+}
+
+if (previousSnapshotMoved) {
+  console.log(`Prior emulator snapshot preserved at ${previousPath}.`);
+}
+console.log('Emulator data saved to .local/emulator-data.');

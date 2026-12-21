@@ -1,33 +1,109 @@
-import {Component,useRef,useState} from 'react';
-import {ShieldCheck,Settings,ArrowRight,BookOpen,Trophy,Award,Target,ChevronLeft,CheckCircle2,AlertCircle,LockKeyhole,Eye,EyeOff,PhoneCall,Mail,ShoppingBag,Heart,TrendingUp,UsersRound,KeyRound} from 'lucide-react';
-import {useEffect} from 'react';
+import {Component,useEffect,useRef,useState} from 'react';
+import {ShieldCheck,Settings,ArrowRight,BookOpen,Trophy,Award,ChevronLeft,CheckCircle2,AlertCircle,Eye,EyeOff,Star,Gift,House,ChartNoAxesColumn} from 'lucide-react';
 import {browserLocalPersistence,createUserWithEmailAndPassword,onAuthStateChanged,setPersistence,signInWithEmailAndPassword,signOut} from 'firebase/auth';
-import {auth} from './firebase.js';
-import {checkActivityAnswer,ensureUserProfile,loadActivityQuestions,loadLearningProgress,loadTopics,saveReadingPreference,submitActivityAttempt} from './data/learning.js';
+import {auth,isLocalEmulator} from './firebase.js';
+import ProgressPage from './ProgressPage.jsx';
+import AttemptResult from './AttemptResult.jsx';
+import {BONUS_ACTIVITY_TYPES,LEVEL_NAMES,PASS_BONUS,POINTS_PER_CORRECT_ANSWER,attemptSize,passMark} from './data/progressSummary.js';
+import BadgesPage from './BadgesPage.jsx';
+import SettingsPage from './SettingsPage.jsx';
+import RewardsPage,{AvatarImage} from './RewardsPage.jsx';
+import {AVATARS,REWARDS,THEMES,spendableBalance} from './data/rewardsCatalog.js';
+import {LevelRing,LevelRingLegend,levelStatusText} from './LevelRing.jsx';
+import {TOPIC_ICONS} from './topicIcons.js';
+import {withShuffledOptions} from './data/questionValidation.js';
+import {checkActivityAnswer,ensureUserProfile,loadActivityQuestions,loadLearningProgress,loadTopics,saveDisplayName,saveReadingPreference,startActivityAttempt,submitActivityAttempt,loadOwnedRewards,redeemReward,equipReward,TEXT_SIZES} from './data/learning.js';
 
-const topicIcons={phone:PhoneCall,phishing:Mail,shopping:ShoppingBag,relationship:Heart,investment:TrendingUp,family:UsersRound,passwords:KeyRound};
+const DISPLAY_KEY='shieldupbuddy.display';
+// Pages that belong to an open topic: the main navigation keeps Learning topics highlighted on them.
+const TOPIC_PAGES=['learning','scenario','complete'];
+// The published activity for one difficulty of a topic. Older Easy sets may have no difficulty or 'beginner'.
+const levelActivity=(topic,difficulty)=>{
+ const published=(topic.activities??[]).filter(activity=>activity.status==='published');
+ return published.find(item=>item.difficulty===difficulty)
+  ??(difficulty==='easy'?published.find(item=>!item.difficulty||item.difficulty==='beginner'):null)??null;
+};
 const logFirebaseError=(operation,error)=>{if(import.meta.env.DEV)console.error(`[Firebase] ${operation}`,{code:error?.code??'unknown',message:error?.message??String(error)})};
-
 function AppContent(){
- const [page,setPage]=useState('login'),[answer,setAnswer]=useState(null),[questionIndex,setQuestionIndex]=useState(0),[submitted,setSubmitted]=useState(false),[size,setSize]=useState('normal'),[selected,setSelected]=useState(null);
+ const [page,setPage]=useState('login'),[answer,setAnswer]=useState(null),[questionIndex,setQuestionIndex]=useState(0),[submitted,setSubmitted]=useState(false),[size,setSize]=useState('normal'),[selected,setSelected]=useState(null),[selectedActivityId,setSelectedActivityId]=useState(null);
  const [authUser,setAuthUser]=useState(null),[authReady,setAuthReady]=useState(false),[authBusy,setAuthBusy]=useState(false);
  const [authMessage,setAuthMessage]=useState(''),[showPassword,setShowPassword]=useState(false);
  const [topics,setTopics]=useState([]),[contentBusy,setContentBusy]=useState(false),[contentMessage,setContentMessage]=useState('');
  const [activityBusy,setActivityBusy]=useState(false),[activityError,setActivityError]=useState(''),[answerBusy,setAnswerBusy]=useState(false),[submitBusy,setSubmitBusy]=useState(false),[quizMessage,setQuizMessage]=useState('');
  const [answerResults,setAnswerResults]=useState([]),[answerFeedback,setAnswerFeedback]=useState(null),[attemptResult,setAttemptResult]=useState(null);
- const [learningProgress,setLearningProgress]=useState(null),[progressBusy,setProgressBusy]=useState(false);
+ const [display,setDisplay]=useState(()=>{try{const saved=JSON.parse(localStorage.getItem(DISPLAY_KEY)??'{}');const previewAvatar=saved.previewAvatar===null||AVATARS.some(item=>item.id===saved.previewAvatar)?saved.previewAvatar:undefined;const previewTheme=saved.previewTheme===null||THEMES.some(item=>item.id===saved.previewTheme)?saved.previewTheme:undefined;return {contrast:saved.contrast===true,reduceMotion:saved.reduceMotion===true,tryRewards:saved.tryRewards===true,previewAvatar,previewTheme}}catch{return {contrast:false,reduceMotion:false,tryRewards:false}}});
+ const changeDisplay=next=>{setDisplay(next);try{localStorage.setItem(DISPLAY_KEY,JSON.stringify(next))}catch{/* private mode: keep for this visit */}};
+ const [profileName,setProfileName]=useState('');
+ const [learningProgress,setLearningProgress]=useState(null),[progressBusy,setProgressBusy]=useState(false),[profileReadyUid,setProfileReadyUid]=useState(null);
+ const [ownedRewards,setOwnedRewards]=useState([]);
+ useEffect(()=>{
+  if(!authUser||profileReadyUid!==authUser.uid){setOwnedRewards([]);return}
+  let active=true;
+  loadOwnedRewards(authUser.uid).then(ids=>{if(active)setOwnedRewards(ids)}).catch(error=>logFirebaseError('Loading rewards failed',error));
+  return()=>{active=false};
+ },[authUser,profileReadyUid]);
+ const pointsToSpend=spendableBalance(learningProgress?.totalPoints,learningProgress?.pointsSpent);
+ const equipped=learningProgress?.equipped??{avatar:null,theme:null};
+ // Prototype preview (Settings): a picture or colour style tried on this device only; the saved account choice is untouched.
+ const previewOr=(key,saved)=>display.tryRewards&&display[key]!==undefined?display[key]:saved??null;
+ const shown={avatar:previewOr('previewAvatar',equipped.avatar),theme:previewOr('previewTheme',equipped.theme)};
+ const availableRewards=display.tryRewards?REWARDS.map(item=>item.id):ownedRewards;
+ const handleRedeem=async rewardId=>{
+  const result=await redeemReward(rewardId);
+  setOwnedRewards(ids=>ids.includes(rewardId)?ids:[...ids,rewardId]);
+  setLearningProgress(current=>current?{...current,pointsSpent:result.pointsSpent,equipped:!result.alreadyOwned&&['avatar','theme'].some(type=>rewardId.startsWith(type+'-'))?{...current.equipped,[rewardId.split('-')[0]]:rewardId}:current.equipped}:current);
+  return result;
+ };
+ const handleEquip=async(type,rewardId)=>{
+  await equipReward(type,rewardId);
+  setLearningProgress(current=>current?{...current,equipped:{...current.equipped,[type]:rewardId}}:current);
+ };
+ // Switches a profile picture or colour style on: saved to the account, or only previewed on this device.
+ const chooseLook=async(type,rewardId)=>{
+  if(display.tryRewards){changeDisplay({...display,[type==='avatar'?'previewAvatar':'previewTheme']:rewardId});return}
+  await handleEquip(type,rewardId);
+ };
  const attemptIdRef=useRef(null);
- const currentActivity=selected?.activities?.[0],questions=currentActivity?.questions??[],currentQuestion=questions[questionIndex];
+ const feedbackRef=useRef(null),shownPageRef=useRef(null);
+ const pageTitle={login:'Log in',register:'Create an account',home:'Dashboard',topics:'Learning topics',learning:selected?.title,scenario:selected?`${selected.title}: question ${questionIndex+1}`:'Activity',complete:'Activity result',progress:'My progress',badges:'My badges',settings:'Settings',rewards:'Rewards'}[page];
+ useEffect(()=>{document.title=pageTitle?`${pageTitle} · ShieldUpBuddy`:'ShieldUpBuddy'},[pageTitle]);
+ useEffect(()=>{
+  const previous=shownPageRef.current;shownPageRef.current=`${page}:${questionIndex}`;
+  if(previous===null||previous===shownPageRef.current)return;
+  const heading=document.querySelector('#main-content h1');
+  window.scrollTo(0,0);
+  if(heading){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true})}
+ },[page,questionIndex]);
+ useEffect(()=>{if(submitted)feedbackRef.current?.focus()},[submitted]);
+ const currentActivity=selected?.activities?.find(activity=>activity.id===selectedActivityId),questions=currentActivity?.questions??[],currentQuestion=questions[questionIndex];
  const completedActivityIds=learningProgress?.topicProgress?.find(item=>item.topicId===selected?.id)?.completedActivityIds??[];
  const activityCompleted=Boolean(currentActivity&&completedActivityIds.includes(currentActivity.id));
- const attemptWasPractice=activityCompleted||attemptResult?.firstCompletion===false;
+ const levelBest=currentActivity?learningProgress?.activityProgress?.find(item=>item.activityId===currentActivity.id):null;
+ const levelTarget=currentActivity?(()=>{const total=questions.length||attemptSize(currentActivity),mark=passMark(total),best=levelBest?.attemptCount?levelBest.bestScore:null;
+  if(best===null)return `Score ${mark} or more out of ${total} to pass this level and earn the 20-point bonus.`;
+  if(best>=total)return `Your best: ${best} of ${total}. Full marks already. This is extra practice.`;
+  return `Your best: ${best} of ${total}. Beat it to earn more points${activityCompleted?'.':` and score ${mark} or more to pass.`}`})():'';
  const questionIsReady=question=>Boolean(question&&typeof question.prompt==='string'&&question.prompt.trim()&&Array.isArray(question.options)&&question.options.length>=2&&question.options.every(option=>typeof option?.id==='string'&&typeof option?.text==='string'));
- const availablePoints=topics.reduce((total,topic)=>total+(topic.activities??[]).reduce((topicTotal,activity)=>topicTotal+(activity.questionIds?.length??0)*10+(['scenario','scenario-quiz'].includes(activity.type)?20:0),0),0);
+ const availablePoints=topics.reduce((total,topic)=>total+(topic.activities??[]).reduce((topicTotal,activity)=>topicTotal+attemptSize(activity)*POINTS_PER_CORRECT_ANSWER+(BONUS_ACTIVITY_TYPES.includes(activity.type)?PASS_BONUS:0),0),0);
  useEffect(()=>{
   let active=true,unsubscribe;
   setPersistence(auth,browserLocalPersistence).then(()=>{
    if(!active)return;
-   unsubscribe=onAuthStateChanged(auth,user=>{setAuthUser(user);setPage(user?'home':'login');setAuthReady(true)},error=>{logFirebaseError('Checking sign-in status failed',error);setAuthMessage('We could not check your sign-in status. Please refresh the page or try again.');setAuthReady(true)});
+   unsubscribe=onAuthStateChanged(auth,async user=>{
+    if(!active)return;
+    if(user&&isLocalEmulator){
+     try{await user.getIdToken(true)}
+     catch(error){
+      logFirebaseError('Refreshing local emulator sign-in failed',error);
+      if(error?.code==='auth/invalid-refresh-token'||error?.code==='auth/user-token-expired'){
+       try{await signOut(auth)}catch(signOutError){logFirebaseError('Clearing expired local emulator sign-in failed',signOutError)}
+       if(active){setAuthUser(null);setPage('login');setAuthMessage('Your local sign-in expired after the emulator restarted. Sign in again; your saved learning progress is still in the emulator.');setAuthReady(true)}
+       return;
+      }
+     }
+    }
+    if(active){setAuthUser(user);setPage(user?'home':'login');setAuthReady(true)}
+   },error=>{logFirebaseError('Checking sign-in status failed',error);setAuthMessage('We could not check your sign-in status. Please refresh the page or try again.');setAuthReady(true)});
   }).catch(error=>{logFirebaseError('Connecting to sign-in failed',error);if(active){setAuthMessage('We could not connect to sign-in. Check your connection and try again.');setAuthReady(true)}});
   return()=>{active=false;unsubscribe?.()};
  },[]);
@@ -38,15 +114,22 @@ function AppContent(){
   return()=>{active=false};
  },[authUser]);
  useEffect(()=>{
-  if(!authUser)return;
-  let active=true;setProgressBusy(true);
+  if(!authUser){setProfileReadyUid(null);setLearningProgress(null);setProgressBusy(false);setProfileName('');return}
+  let active=true;setProfileReadyUid(null);setProgressBusy(true);
   ensureUserProfile(authUser.uid,{displayName:authUser.displayName||authUser.email?.split('@')[0],textSize:size})
-   .then(profile=>{if(active&&['normal','large','extra'].includes(profile.textSize))setSize(profile.textSize);return loadLearningProgress(authUser.uid,topics)})
+   .then(profile=>{if(active){if(TEXT_SIZES.includes(profile.textSize))setSize(profile.textSize);if(typeof profile.displayName==='string')setProfileName(profile.displayName);setProfileReadyUid(authUser.uid)}})
+   .catch(error=>{logFirebaseError('Loading learner profile failed',error);if(active){setContentMessage('We could not load your learner profile. Check that the local Firebase emulators are running, then sign in again.');setProgressBusy(false)}});
+  return()=>{active=false};
+ },[authUser]);
+ useEffect(()=>{
+  if(!authUser||profileReadyUid!==authUser.uid||contentBusy)return;
+  let active=true;setProgressBusy(true);
+  loadLearningProgress(authUser.uid,topics)
    .then(data=>{if(active)setLearningProgress(data)})
-   .catch(error=>{logFirebaseError('Loading learner profile or progress failed',error);if(active)setContentMessage('We could not load your saved progress. Please check your connection and try again.')})
+   .catch(error=>{logFirebaseError('Loading saved learning progress failed',error);if(active)setContentMessage('We could not load your saved progress. Check that the local Firebase emulators are running, then retry.')})
    .finally(()=>{if(active)setProgressBusy(false)});
   return()=>{active=false};
- },[authUser,topics]);
+ },[authUser,topics,profileReadyUid,contentBusy]);
  const changeTextSize=async nextSize=>{
   setSize(nextSize);
   if(!authUser)return;
@@ -54,16 +137,24 @@ function AppContent(){
   catch(error){logFirebaseError('Saving reading preference failed',error);setContentMessage('Your text size changed for this visit, but we could not save the preference. Please try again.')}
  };
  const resetQuiz=()=>{attemptIdRef.current=null;setQuestionIndex(0);setAnswer(null);setSubmitted(false);setAnswerResults([]);setAnswerFeedback(null);setAttemptResult(null);setQuizMessage('')};
- const choose=async topic=>{
-  resetQuiz();setActivityError('');setSelected({...topic,activities:topic.activities?.length?[{...topic.activities[0],questions:[]}]:[]});setPage('learning');setContentMessage('');
-  const activity=topic.activities?.[0];
+ const choose=topic=>{
+  resetQuiz();setSelectedActivityId(null);setActivityError('');setSelected(topic);setPage('learning');setContentMessage('');
+ };
+ const chooseLevel=async (topic,difficulty)=>{
+  const activity=levelActivity(topic,difficulty);
   if(!activity)return;
-  setActivityBusy(true);
+  resetQuiz();setSelectedActivityId(activity.id);setActivityError('');setSelected(topic);setActivityBusy(true);setPage('learning');
   try{
-   const loadedQuestions=await loadActivityQuestions(activity.id,activity.questionIds);
+   // The server draws this attempt's questions from the level's bank (unseen ones first).
+   const draw=await startActivityAttempt(activity.id);
+   const loadedQuestions=await loadActivityQuestions(activity.id,draw.questionIds);
+   attemptIdRef.current=draw.attemptId;
    if(!loadedQuestions.length||loadedQuestions.some(question=>!questionIsReady(question)))throw new Error('This activity has incomplete question content.');
-   setSelected(current=>current?.id===topic.id?{...topic,activities:[{...activity,questions:loadedQuestions}]}:current);
-  }catch(error){logFirebaseError('Loading an activity failed',error);setActivityError('We could not load the activity questions. Please try again.')}finally{setActivityBusy(false)}
+   // Mix up the answer order for this attempt, so the letter of the right answer gives nothing away.
+   const shownQuestions=loadedQuestions.map(question=>withShuffledOptions(question));
+   setSelected(current=>current?.id===topic.id?{...current,activities:current.activities.map(item=>item.id===activity.id?{...item,questions:shownQuestions}:item)}:current);
+   setPage('scenario');
+  }catch(error){logFirebaseError('Loading an activity failed',error);setActivityError('We could not load these questions. Please choose the level again or try later.')}finally{setActivityBusy(false)}
  };
  const submitAnswer=async()=>{
   if(answer===null||submitted||answerBusy||!currentQuestion||!currentActivity)return;
@@ -120,60 +211,50 @@ function AppContent(){
   try{
    await setPersistence(auth,browserLocalPersistence);
    const credential=await createUserWithEmailAndPassword(auth,email,password);
-    try{const profile=await ensureUserProfile(credential.user.uid,{displayName,textSize:size});if(['normal','large','extra'].includes(profile.textSize))setSize(profile.textSize)}
+    try{const profile=await ensureUserProfile(credential.user.uid,{displayName,textSize:size});if(TEXT_SIZES.includes(profile.textSize))setSize(profile.textSize)}
     catch(error){logFirebaseError('Creating learner profile failed',error);setAuthMessage('Your account was created, but its learning profile could not be saved. Please check your connection and try again.')}
   }catch(error){logFirebaseError('Creating an account failed',error);setAuthMessage(friendlyAuthError(error))}finally{setAuthBusy(false)}
  };
  const handleLogout=async()=>{if(authBusy)return;setAuthBusy(true);setAuthMessage('');try{await signOut(auth)}catch(error){logFirebaseError('Signing out failed',error);setAuthMessage(friendlyAuthError(error))}finally{setAuthBusy(false)}};
- return <div className={'app size-'+size+((page==='login'||page==='register')?' auth-mode':'')}>
-  <header className="topbar"><div className="brand"><span className="brand-icon"><ShieldCheck/></span>ShieldUpBuddy</div>{authUser?<div className="topbar-actions">{page==='home'&&<button className="icon-btn" aria-label="Reading settings" onClick={()=>setPage('settings')}><Settings/></button>}<button className="text-button" disabled={authBusy} onClick={handleLogout}>{authBusy?'Logging out…':'Log out'}</button></div>:<span className="prototype-label">Learning prototype</span>}</header>
+ return <div className={'app size-'+size+((page==='login'||page==='register')?' auth-mode':'')+(authUser&&shown.theme?' '+shown.theme:'')+(display.contrast?' high-contrast':'')+(display.reduceMotion?' reduce-motion':'')}>
+  <a className="skip-link" href="#main-content">Skip to main content</a><header className="topbar">{authUser&&page!=='login'&&page!=='register'
+   ?<button type="button" className="brand brand-button" onClick={()=>{setPage('home');setAnswer(null)}} aria-current={page==='home'?'page':undefined}><span className="brand-icon" aria-hidden="true"><ShieldCheck/></span>ShieldUpBuddy<span className="sr-only"> – go to dashboard</span></button>
+   :<div className="brand"><span className="brand-icon" aria-hidden="true"><ShieldCheck/></span>ShieldUpBuddy</div>}
+  {authUser?<div className="topbar-actions">{learningProgress&&<button type="button" className={'points-pill'+(page==='rewards'?' active':'')} onClick={()=>{setPage('rewards');setAnswer(null)}} aria-label={`${pointsToSpend} points to spend. Open Rewards`}><Star aria-hidden="true"/><b>{pointsToSpend}</b><span className="points-label">points</span></button>}<button type="button" className={'settings-btn'+(page==='settings'?' active':'')} aria-current={page==='settings'?'page':undefined} onClick={()=>{setPage('settings');setAnswer(null)}}><Settings aria-hidden="true"/><span className="settings-label">Settings</span></button><button className="text-button" disabled={authBusy} onClick={handleLogout}>{authBusy?'Logging out…':'Log out'}</button></div>:<span className="prototype-label">Learning prototype</span>}</header>
   {(page==='login'||page==='register')&&<AuthScreen mode={page} message={authMessage} checking={!authReady} loading={!authReady||authBusy} showPassword={showPassword} setShowPassword={setShowPassword} setPage={openAuth} onLogin={handleLogin} onRegistration={handleRegistration}/>}
-  {page!=='login'&&page!=='register'&&<nav className="primary-nav" aria-label="Main navigation">{[['home','Dashboard'],['topics','Learning topics'],['missions','Learning missions'],['progress','My progress'],['badges','My badges']].map(([destination,label])=><button type="button" key={destination} className={page===destination||(destination==='topics'&&['learning','scenario','planned','complete'].includes(page))?'active':''} aria-current={page===destination||(destination==='topics'&&['learning','scenario','planned','complete'].includes(page))?'page':undefined} onClick={()=>{setPage(destination);setAnswer(null)}}>{label}</button>)}</nav>}
-  <main className="container">
+  {page!=='login'&&page!=='register'&&<nav className="primary-nav" aria-label="Main navigation">{[['home','Dashboard','Home',House],['topics','Learning topics','Topics',BookOpen],['progress','My progress','Progress',ChartNoAxesColumn],['badges','My badges','Badges',Award],['rewards','Rewards','Rewards',Gift]].map(([destination,label,short,Icon])=><button type="button" key={destination} className={page===destination||(destination==='topics'&&TOPIC_PAGES.includes(page))?'active':''} aria-current={page===destination||(destination==='topics'&&TOPIC_PAGES.includes(page))?'page':undefined} onClick={()=>{setPage(destination);setAnswer(null)}}><Icon className="nav-icon" aria-hidden="true"/><span className="nav-full">{label}</span><span className="nav-short">{short}</span></button>)}</nav>}
+  <main className="container" id={page==='login'||page==='register'?undefined:'main-content'} tabIndex={-1}>
    {authUser&&authMessage&&<div className="auth-feedback error" role="alert">{authMessage}</div>}
    {authUser&&contentMessage&&<div className="auth-feedback error" role="alert">{contentMessage}</div>}
-   {page!=='home'&&page!=='login'&&page!=='register'&&<div className="page-back-group"><button className="back" onClick={()=>{setPage('home');setAnswer(null)}}><ChevronLeft size={19}/> Back to dashboard</button>{['learning','scenario','planned','complete'].includes(page)&&<button className="back" onClick={()=>{setPage('topics');setAnswer(null)}}><ChevronLeft size={19}/> Back to learning topics</button>}</div>}
+   {page!=='home'&&page!=='login'&&page!=='register'&&<div className="page-back-group"><button className="back" onClick={()=>{setPage('home');setAnswer(null)}}><ChevronLeft size={19}/> Back to dashboard</button>{TOPIC_PAGES.includes(page)&&<button className="back" onClick={()=>{setPage('topics');setAnswer(null)}}><ChevronLeft size={19}/> Back to learning topics</button>}</div>}
    {page==='home'&&<>
-    <section className="welcome"><div><p className="eyebrow">YOUR ONLINE SAFETY COMPANION</p><h1>Welcome to ShieldUpBuddy</h1><p className="lead">Learn to spot scams and protect yourself, one step at a time.</p></div><div className="hero-shield"><ShieldCheck size={76}/></div></section>
+    <section className="welcome"><div><p className="eyebrow">YOUR ONLINE SAFETY COMPANION</p><h1 className="welcome-title">{shown.avatar&&<AvatarImage avatarId={shown.avatar} size={52} className="welcome-avatar"/>}{profileName?`Welcome, ${profileName}`:'Welcome to ShieldUpBuddy'}</h1><p className="lead">Learn to spot scams and protect yourself, one step at a time.</p></div><div className="hero-shield"><ShieldCheck size={76}/></div></section>
     <section className="journey"><p className="eyebrow light">YOUR LEARNING JOURNEY</p><h2>Stay scam smart</h2><p>Small steps can help you make safer decisions online.</p><div className="progress-label"><span>{learningProgress?.totalPoints??0} points earned</span><b>{learningProgress?.completedTopics??0} of {topics.length||7} topics</b></div><div className="progress"><i style={{width:`${Math.min(100,((learningProgress?.completedTopics??0)/(topics.length||7))*100)}%`}}/></div><button className="btn white" onClick={()=>setPage('topics')}>Start learning <ArrowRight/></button></section>
     <div className="section-title"><div><p className="eyebrow">YOUR LEARNING SPACE</p><h2>Choose where to begin</h2></div></div>
-    <div className="quick-grid">{[['Learning topics',BookOpen,'topics','Browse all 7 safety topics'],['Learning missions',Target,'missions','View the sample mission'],['My progress',Trophy,'progress','View your saved learning progress'],['My badges',Award,'badges','View badges you have earned']].map(([label,Icon,dest,description])=><button className="quick" key={label} onClick={()=>setPage(dest)}><span><Icon/></span><b>{label}</b><small>{description}</small><ArrowRight className="arr"/></button>)}</div>
+    <div className="quick-grid">{[['Learning topics',BookOpen,'topics','Browse all 7 safety topics'],['My progress',Trophy,'progress','View your saved learning progress'],['My badges',Award,'badges','View badges you have earned'],['Rewards',Gift,'rewards','Spend your points on fun extras']].map(([label,Icon,dest,description])=><button className="quick" key={label} onClick={()=>setPage(dest)}><span><Icon/></span><b>{label}</b><small>{description}</small><ArrowRight className="arr"/></button>)}</div>
     <div className="section-title"><div><p className="eyebrow">START HERE</p><h2>Explore learning topics</h2></div><button className="link" onClick={()=>setPage('topics')}>View all &rarr;</button></div>
-    {contentBusy?<p className="note" role="status">Loading your learning topics…</p>:topics.length===0?<p className="note">Learning topics are not available yet. Please try again later.</p>:<div className="topic-grid">{topics.slice(0,3).map(t=><Topic key={t.id} t={t} choose={choose} complete={learningProgress?.topicProgress?.find(item=>item.topicId===t.id)?.complete}/>)}</div>}
+    {contentBusy?<p className="note" role="status">Loading your learning topics…</p>:topics.length===0?<p className="note">Learning topics are not available yet. Please try again later.</p>:<div className="topic-grid">{topics.slice(0,3).map(t=><Topic key={t.id} t={t} choose={choose} progress={learningProgress?.topicProgress?.find(item=>item.topicId===t.id)}/>)}</div>}
    </>}
-   {page==='topics'&&<><p className="eyebrow">LEARN AT YOUR OWN PACE</p><h1>Learning topics</h1><p className="lead">Choose a topic to explore. Take your time.</p>{contentBusy?<p className="note" role="status">Loading your learning topics…</p>:topics.length===0?<p className="note">Learning topics are not available yet. Please try again later.</p>:<div className="topic-grid">{topics.map(t=><Topic key={t.id} t={t} choose={choose} complete={learningProgress?.topicProgress?.find(item=>item.topicId===t.id)?.complete}/>)}</div>}</>}
-   {page==='learning'&&selected&&<><p className="eyebrow">LEARN AT YOUR OWN PACE</p><h1>{selected.title}</h1><p className="lead">{selected.description}</p><section className="panel learning-section"><h2>What you will learn</h2><ul>{(selected.learningObjectives??[]).map(objective=><li key={objective}>{objective}</li>)}</ul></section><section className="panel learning-section"><h2>Learning guide</h2>{(selected.educationalContent??[]).map(section=><div className="learning-content" key={section.heading}><h3>{section.heading}</h3><p>{section.text}</p></div>)}</section><section className="panel learning-section"><h2>Remember these key points</h2><ul>{(selected.keyTakeaways??[]).map(item=><li key={item}>{item}</li>)}</ul></section>{activityBusy?<p className="note" role="status">Loading approved activity…</p>:activityError?<><p className="note" role="alert">{activityError}</p><button className="btn outline" onClick={()=>choose(selected)}>Retry loading activity <ArrowRight/></button></>:currentActivity&&questions.length>0&&questions.every(questionIsReady)?<><button className="btn primary" onClick={()=>{setQuizMessage('');resetQuiz();setPage('scenario')}}>{activityCompleted?'Practise again':'Start learning activity'} <ArrowRight/></button>{activityCompleted&&<p className="note" role="status">You have completed this activity. You can practise again, but retries earn no points.</p>}</>:currentActivity?<p className="note" role="alert">This activity has incomplete questions and cannot be opened yet. Return to topics and try again later.</p>:<p className="note" role="status">The learning guide is available. Its activity is waiting for content review and approval.</p>}</>}
+   {page==='topics'&&<><p className="eyebrow">LEARN AT YOUR OWN PACE</p><h1>Learning topics</h1><p className="lead">Choose a topic to explore. Take your time.</p><p className="topics-legend">Each ring shows your levels:<LevelRingLegend className="on-light"/></p>{contentBusy?<p className="note" role="status">Loading your learning topics…</p>:topics.length===0?<p className="note">Learning topics are not available yet. Please try again later.</p>:<div className="topic-grid topic-list">{topics.map(t=><Topic key={t.id} t={t} choose={choose} progress={learningProgress?.topicProgress?.find(item=>item.topicId===t.id)}/>)}</div>}</>}
+   {page==='learning'&&selected&&<><p className="eyebrow">LEARN AT YOUR OWN PACE</p><h1>{selected.title}</h1><p className="lead">{selected.description}</p><section className="panel learning-section"><h2>Choose your difficulty</h2><p>Pick the level you want to practise. Your choice stays the same until you choose another level.</p><div className="difficulty-grid">{[['easy','Easy','Stage 1','Start with basic ideas and clear warning signs.'],['medium','Medium','Stage 2','Compare details and look for more than one warning sign.'],['hard','Hard','Stage 3','Think through a more involved situation and several details.']].map(([level,label,stage,description])=>{const activity=levelActivity(selected,level);return <article className="difficulty-card" key={level}><p className="eyebrow">{stage}</p><h3>{label}</h3><p>{description}</p>{(()=>{const total=activity?attemptSize(activity):0,scores=activity?learningProgress?.activityProgress?.find(item=>item.activityId===activity.id):null,tried=Boolean(scores?.attemptCount),passedLevel=Boolean(activity&&completedActivityIds.includes(activity.id));const status=!activity?'Questions coming soon':passedLevel?`Passed · best ${scores?.bestScore??0} of ${total}`:tried?`Not passed yet · best ${scores.bestScore} of ${total}`:`${total} questions · pass with ${passMark(total)} or more`;const action=activityBusy?'Loading questions…':passedLevel?`Practise ${label} again`:tried?`Try ${label} again`:`Start ${label}`;return <><p className={'difficulty-status'+(passedLevel?' is-passed':tried?' is-not-passed':'')}>{passedLevel&&<CheckCircle2 size={18} aria-hidden="true"/>}{status}</p><button className="btn primary" disabled={!activity||activityBusy} onClick={()=>chooseLevel(selected,level)}>{action} <ArrowRight/></button></>})()}</article>})}</div>{activityError&&<p className="note" role="alert">{activityError}</p>}</section><section className="panel learning-section"><h2>What you will learn</h2><ul>{(selected.learningObjectives??[]).map(objective=><li key={objective}>{objective}</li>)}</ul></section><section className="panel learning-section"><h2>Learning guide</h2>{(selected.educationalContent??[]).map(section=><div className="learning-content" key={section.heading}><h3>{section.heading}</h3><p>{section.text}</p></div>)}</section><section className="panel learning-section"><h2>Remember these key points</h2><ul>{(selected.keyTakeaways??[]).map(item=><li key={item}>{item}</li>)}</ul></section></>}
    {page==='scenario'&&(!currentQuestion||!questionIsReady(currentQuestion)||!currentActivity)&&<><p className="eyebrow">PRACTISE AT YOUR OWN PACE</p><h1>Activity is loading</h1><p className="note" role="status">{activityBusy?'Loading the activity and questions…':'We could not open this activity. Return to the topic and try again.'}</p><button className="btn outline" onClick={()=>{resetQuiz();setPage(selected?'learning':'topics')}}>{selected?'Back to learning guide':'Back to learning topics'} <ArrowRight/></button></>}
    {page==='scenario'&&currentQuestion&&questionIsReady(currentQuestion)&&currentActivity&&<>
-    <p className="eyebrow">{currentActivity.title.toUpperCase()} &middot; QUESTION {questionIndex+1} OF {questions.length}</p><h1>{selected.title}</h1>{activityCompleted&&<p className="note" role="status">Practice attempt. This activity is already complete, so this retry will not earn points.</p>}
+    <p className="eyebrow">{(currentActivity.difficulty??'easy').toUpperCase()} &middot; {currentActivity.title.toUpperCase()} &middot; QUESTION {questionIndex+1} OF {questions.length}</p><h1>{selected.title}</h1>{questionIndex===0&&!submitted&&<p className="note level-target">{levelTarget}</p>}
     <div className="quiz-progress" role="progressbar" aria-label="Quiz progress" aria-valuemin="0" aria-valuemax={questions.length} aria-valuenow={questionIndex+1}><div className="quiz-progress-label"><b>Question {questionIndex+1} of {questions.length}</b><span>{Math.round(((questionIndex+1)/questions.length)*100)}% complete</span></div><div className="quiz-progress-track"><i style={{width:`${((questionIndex+1)/questions.length)*100}%`}}/></div></div>
     <section className="scenario"><small>SIMULATED SCENARIO &middot; FICTIONAL EXAMPLE</small><h2>Practice scenario</h2><p>{currentQuestion.scenario||currentActivity.scenario}</p><div className="note">This is a fictional learning example. Never share real passwords, one-time codes or financial information.</div></section>
-    <h2>{currentQuestion.prompt}</h2><div className="answers">{currentQuestion.options.map((option,index)=><button type="button" className={'answer '+(answer===option.id?'selected':'')} key={option.id} aria-pressed={answer===option.id} disabled={submitted||answerBusy} onClick={()=>setAnswer(option.id)}><b>{String.fromCharCode(65+index)}</b>{option.text}</button>)}</div>
+    <h2 id="question-prompt">{currentQuestion.prompt}</h2><div className="answers" role="group" aria-labelledby="question-prompt">{currentQuestion.options.map((option,index)=><button type="button" className={'answer '+(answer===option.id?'selected':'')} key={option.id} aria-pressed={answer===option.id} disabled={submitted||answerBusy} onClick={()=>setAnswer(option.id)}><b>{String.fromCharCode(65+index)}</b>{option.text}</button>)}</div>
     {quizMessage&&<div className="auth-feedback error" role="alert">{quizMessage}</div>}
     {!submitted?<button className="btn primary" disabled={answer===null||answerBusy} onClick={submitAnswer}>{answerBusy?'Checking…':'Check my answer'} {!answerBusy&&<ArrowRight/>}</button>:<>
-     <section className={'feedback '+(answerFeedback?.isCorrect?'correct':'incorrect')} role="status"><span>{answerFeedback?.isCorrect?<CheckCircle2/>:<AlertCircle/>}</span><p className="eyebrow">{answerFeedback?.isCorrect?'WELL DONE':'GOOD TRY'}</p><h1>{answerFeedback?.isCorrect?'Correct answer':'Incorrect answer'}</h1><p>{answerFeedback?.isCorrect?'You chose a safer action.':"Let's learn from this answer."}</p></section>
+     <section className={'feedback '+(answerFeedback?.isCorrect?'correct':'incorrect')} role="status" tabIndex={-1} ref={feedbackRef}><span>{answerFeedback?.isCorrect?<CheckCircle2/>:<AlertCircle/>}</span><p className="eyebrow">{answerFeedback?.isCorrect?'WELL DONE':'GOOD TRY'}</p><h2>{answerFeedback?.isCorrect?'Correct answer':'Incorrect answer'}</h2><p>{answerFeedback?.isCorrect?'You chose a safer action.':"Let's learn from this answer."}</p></section>
      <section className="explanation"><h2>{answerFeedback?.isCorrect?'Why this is safer':'A safer action'}</h2><p>{answerFeedback?.explanation||currentQuestion.explanation}</p></section>
      <button className="btn primary" disabled={submitBusy} onClick={continueQuiz}>{submitBusy?'Saving your result…':questionIndex===questions.length-1?'See my result':'Continue'} {!submitBusy&&<ArrowRight/>}</button>
     </>}
    </>}
-   {page==='complete'&&attemptResult&&<><section className="completion"><span className="completion-icon"><CheckCircle2 size={34}/></span><p className="eyebrow">{selected.title.toUpperCase()}</p><h1>{attemptWasPractice?'Practice attempt complete':'Activity completed'}</h1><div className="completion-score">{attemptResult.score}<small> / {attemptResult.totalQuestions}</small></div><h2>Correct answers: {attemptResult.score}</h2><p>{attemptResult.score===attemptResult.totalQuestions?'Well done! You got full marks.':attemptResult.score>0?'Good work! Each answer is a chance to practise safer choices.':'Good try! Practising these steps can help you feel more prepared.'}</p></section><section className="panel"><h2>Points earned: {attemptResult.pointsAwarded}</h2><p>Your total points: {attemptResult.totalPoints}</p>{attemptWasPractice&&<p>This activity was already completed, so this practice attempt earned no points.</p>}{attemptResult.replayed&&<p>This attempt was already recorded; no points were added again.</p>}{attemptResult.newBadgeIds?.length>0&&<p>New badge earned: {attemptResult.newBadgeIds.join(', ')}</p>}</section><button className="btn primary" onClick={()=>{resetQuiz();setPage('topics')}}>Return to Learning Topics <ArrowRight/></button>{attemptResult.score<attemptResult.totalQuestions&&<button className="btn outline" onClick={()=>{resetQuiz();setPage('scenario')}}>Practise Again <ArrowRight/></button>}</>}
-   {page==='planned'&&<><div className="locked"><LockKeyhole size={40}/></div><p className="eyebrow">PLANNED AP1 ACTIVITY</p><h1>{selected.title}</h1><p className="lead">This topic is part of the seven-topic project scope. A sample activity is planned, but is not available in this prototype yet.</p><p className="note">This is a planned activity. No learning activity is available here yet.</p></>}
-   {page==='missions'&&<><p className="eyebrow">PRACTISE AND LEARN</p><h1>Learning missions</h1><section className="panel"><Target/><h2>Pause before you respond</h2><p>Practise checking an unexpected request before taking action.</p><small>Proposed sample mission &middot; 50 points</small></section></>}
-   {page==='progress'&&<div className="progress-page"><p className="eyebrow">YOUR LEARNING JOURNEY</p><h1>My progress</h1>{progressBusy?<p className="note" role="status">Loading your saved progress…</p>:<>
-    <section className="progress-summary" aria-label="Learning summary">
-     <article className="progress-stat points-stat"><span className="progress-stat-icon"><Trophy size={20}/></span><div><b>{learningProgress?.totalPoints??0}<small> / {availablePoints}</small></b><span>Points earned</span></div></article>
-     <article className="progress-stat"><span className="progress-stat-icon"><BookOpen size={20}/></span><div><b>{learningProgress?.completedTopics??0}<small> / {topics.length||7}</small></b><span>Topics completed</span></div></article>
-     <article className="progress-stat"><span className="progress-stat-icon"><CheckCircle2 size={20}/></span><div><b>{learningProgress?.totalCorrect??0}<small> / {learningProgress?.totalQuestions??0}</small></b><span>Historical correct answers</span></div></article>
-     <article className="progress-stat"><span className="progress-stat-icon"><Target size={20}/></span><div><b>{learningProgress?.attempts?.length??0}</b><span>Quiz attempts</span></div></article>
-    </section>
-    <section className="progress-section"><div className="progress-section-heading"><div><p className="eyebrow">PRACTICE HISTORY</p><h2>Activity scores</h2></div></div><div className="progress-topic-list">{(learningProgress?.activityProgress??[]).map(item=><article className="progress-topic" key={item.activityId}><div className="progress-topic-title"><h3>{item.title}</h3><span>Best score: {item.bestScore}/{item.totalQuestions} ({item.bestPercentage}%)</span></div><p>Latest attempt: {item.latestScore===null?'No attempts':`${item.latestScore}/${item.totalQuestions}`} · Total attempts: {item.attemptCount}</p><p>Historical correct answers: {item.historicalCorrect}/{item.historicalQuestions}</p></article>)}</div></section>
-    <section className="progress-section"><div className="progress-section-heading"><div><p className="eyebrow">ONE STEP AT A TIME</p><h2>Topic progress</h2></div><span>{learningProgress?.completedTopics??0} of {topics.length||7} complete</span></div>
-     <div className="progress-topic-list">{(learningProgress?.topicProgress??[]).map(item=>{const total=item.requiredActivityIds.length,done=item.completedActivityIds.length,percent=total?Math.min(100,Math.round(done/total*100)):0;return <article className={'progress-topic'+(item.complete?' is-complete':'')} key={item.topicId}><div className="progress-topic-top"><span className="progress-topic-icon">{item.complete?<CheckCircle2 size={20}/>:<BookOpen size={20}/>}</span><div className="progress-topic-title"><h3>{item.title}</h3><span>{item.complete?'Completed':'In progress'}</span></div><b className="progress-topic-count">{done} / {total}</b></div><div className="topic-progress-track" role="progressbar" aria-label={`${item.title} completion`} aria-valuemin="0" aria-valuemax={total||1} aria-valuenow={done}><i style={{width:`${percent}%`}}/></div><p>{item.complete?'Well done! You completed this topic.':`${Math.max(0,total-done)} ${total-done===1?'activity':'activities'} left to complete`}</p></article>})}</div>
-    </section>
-    {learningProgress?.totalQuestions===0?<p className="note">Complete a learning activity to see your quiz results here.</p>:<section className="progress-insight"><span><CheckCircle2 size={20}/></span><p>You answered <b>{learningProgress?.totalCorrect??0} of {learningProgress?.totalQuestions??0}</b> questions correctly across your attempts.</p></section>}
-   </>}</div>}
-   {page==='badges'&&<><p className="eyebrow">YOUR ACHIEVEMENTS</p><h1>My badges</h1>{progressBusy?<p className="note" role="status">Loading your earned badges…</p>:learningProgress?.badges?.length?<>{learningProgress.badges.map(badge=><section className="panel badge" key={badge.id}><Award/><div><h2>{badge.title}</h2><p>{badge.description}</p></div></section>)}</>:<p className="note">You have not earned a badge yet. Complete approved activities to work toward one.</p>}</>}
-   {page==='settings'&&<><p className="eyebrow">MAKE IT COMFORTABLE</p><h1>Reading settings</h1><p className="lead">Choose a text size that feels comfortable.</p><div className="answers">{[['normal','Normal'],['large','Large'],['extra','Extra large']].map(([v,l])=><button key={v} className={'answer '+(size===v?'selected':'')} onClick={()=>changeTextSize(v)}>{l}{size===v ? ' ✓' : ''}</button>)}</div><section className="panel preview">Text preview: Learn to stay safe online, one step at a time.</section></>}
+   {page==='complete'&&attemptResult&&<AttemptResult result={attemptResult} topicTitle={selected.title} levelName={currentActivity?LEVEL_NAMES[currentActivity.difficulty]:null} catalog={learningProgress?.badgeCatalog} onTryAgain={()=>{resetQuiz();setPage('scenario')}} onDone={()=>{resetQuiz();setPage('topics')}}/>}
+   {page==='progress'&&<ProgressPage progress={learningProgress} busy={progressBusy} topics={topics} availablePoints={availablePoints} onStart={chooseLevel} onBrowseTopics={()=>setPage('topics')}/>}
+   {page==='badges'&&<BadgesPage progress={learningProgress} busy={progressBusy} userId={authUser?.uid} onOpenTopic={topicId=>{const topic=topics.find(item=>item.id===topicId);if(topic)choose(topic)}} onBrowseTopics={()=>setPage('topics')}/>}
+   {page==='rewards'&&<RewardsPage balance={pointsToSpend} totalPoints={learningProgress?.totalPoints??0} pointsSpent={learningProgress?.pointsSpent??0} owned={ownedRewards} shown={shown} busy={progressBusy&&!learningProgress} name={profileName} completedTopics={learningProgress?.completedTopics??0} onRedeem={handleRedeem} onChoose={chooseLook} preview={display.tryRewards}/>}
+   {page==='settings'&&<SettingsPage size={size} onSize={changeTextSize} display={display} onDisplay={changeDisplay} name={profileName} email={authUser?.email} onSaveName={async name=>{const saved=await saveDisplayName(authUser.uid,name);setProfileName(saved)}} onLogout={handleLogout} logoutBusy={authBusy} shown={shown} available={availableRewards} onChoose={chooseLook} onOpenRewards={()=>setPage('rewards')}/>}
   </main><footer>ShieldUpBuddy &middot; AP1 demonstration prototype</footer>
  </div>
 }
@@ -186,11 +267,24 @@ class AppErrorBoundary extends Component{
 }
 
 export default function App(){return <AppErrorBoundary><AppContent/></AppErrorBoundary>}
-function Topic({t,choose,complete}){const Icon=topicIcons[t.id]||ShieldCheck;const available=t.activities.some(item=>item.status==='published');return <button className={'topic'+(complete?' completed':'')} onClick={()=>choose(t)} aria-label={`${t.title}${complete?' — well done, completed':''}`}><span className="topic-emoji" aria-hidden="true"><Icon size={25}/></span><span className="topic-body"><b>{t.title}</b><small>{t.description}</small><em>{complete?'Well done!':available?'Activity available':'Activity awaiting review'}</em></span><ArrowRight className="topic-arrow" aria-hidden="true"/></button>}
+function Topic({t,choose,progress}){
+ const Icon=TOPIC_ICONS[t.id]||ShieldCheck;
+ const available=t.activities.some(item=>item.status==='published');
+ const levels=progress?.levels??[];
+ const done=levels.filter(level=>level.completed).length,total=3;
+ const complete=Boolean(progress?.complete);
+ const status=complete?'Completed':!available?'Coming soon':done>0?`${done} of ${total} levels passed`:'Ready to start';
+ const state=complete?'is-complete':!available?'is-soon':done>0?'is-started':'is-new';
+ return <button className={`topic ${state}`} onClick={()=>choose(t)}>
+  <span className="topic-icon" aria-hidden="true"><LevelRing levels={levels} className="on-light"/><span className="topic-emoji"><Icon size={24}/></span>{complete&&<span className="topic-tick"><CheckCircle2 size={16}/></span>}</span>
+  <span className="topic-body"><b>{t.title}</b><small>{t.description}</small><em className="topic-status">{status}{available&&done>0&&!complete&&<span className="sr-only">: {levelStatusText(levels)}</span>}</em></span>
+  <ArrowRight className="topic-arrow" aria-hidden="true"/>
+ </button>;
+}
 
 function AuthScreen({mode,message,checking,loading,showPassword,setShowPassword,setPage,onLogin,onRegistration}){
  const registering=mode==='register';
- return <main className="auth-shell"><section className="auth-card" aria-labelledby="auth-title">
+ return <main className="auth-shell" id="main-content" tabIndex={-1}><section className="auth-card" aria-labelledby="auth-title">
   <div className="auth-welcome"><div className="auth-shield"><ShieldCheck size={48}/></div><p className="eyebrow light">YOUR ONLINE SAFETY COMPANION</p><h1 id="auth-title">{registering?'Start learning with confidence':'Welcome back'}</h1><p>{registering?'Create an account to begin your learning journey.':'Sign in to continue your cybersecurity learning journey.'}</p><div className="auth-promise"><CheckCircle2 size={20}/><span>Learn at your own pace, one step at a time.</span></div></div>
   <div className="auth-form-wrap"><div className="auth-heading"><span className="eyebrow">{registering?'CREATE AN ACCOUNT':'GOOD TO SEE YOU'}</span><h2>{registering?'Create your account':'Log in'}</h2><p>{registering?'A few details to get started.':'Enter your details below to continue.'}</p></div>
    <p className="demo-notice"><b>Account sign-in</b><br/>Your email and password are processed by Firebase Authentication. Choose a password you do not use for other accounts.</p>

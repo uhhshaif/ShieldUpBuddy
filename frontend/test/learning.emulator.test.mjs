@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
@@ -37,6 +36,7 @@ let firebase;
 let authApi;
 let firestoreApi;
 let learning;
+let functionsApi;
 let learner;
 
 before(async () => {
@@ -51,11 +51,12 @@ before(async () => {
   authApi = await vite.ssrLoadModule('firebase/auth');
   firestoreApi = await vite.ssrLoadModule('firebase/firestore');
   learning = await vite.ssrLoadModule('/src/data/learning.js');
+  functionsApi = await vite.ssrLoadModule('firebase/functions');
 });
 
 after(async () => {
   if (learner) {
-    for (const collectionName of ['attempts', 'progress', 'userBadges']) {
+    for (const collectionName of ['attempts', 'attemptDetails', 'progress', 'userBadges']) {
       const records = await adminDb.collection(collectionName).where('userId', '==', learner.uid).get();
       if (!records.empty) {
         const batch = adminDb.batch();
@@ -96,10 +97,44 @@ test('frontend loads questions by activity questionIds and completes the learner
   assert.equal(storedProfile.data().textSize, 'extra');
 
   const topics = await learning.loadTopics();
+  assert.equal(topics.length, 7, 'the emulator should expose all seven active learning topics');
+  assert.ok(topics.every((topic) => typeof topic.title === 'string' && topic.active === true));
+  // A learner account is not an admin: the backend refuses the generation tools
+  // even though any client can try to call them. The invalid difficulty keeps
+  // this request away from the AI provider even if authorization were ever broken.
+  const callAdminTool = (name, data) => functionsApi.httpsCallable(firebase.functions, name)(data);
+  await assert.rejects(callAdminTool('getQuestionGenerationStatus', {}), { code: 'functions/permission-denied' });
+  await assert.rejects(callAdminTool('generateQuestionSet', { topicId: 'phone', difficulty: 'adaptive' }), { code: 'functions/permission-denied' });
   const phone = topics.find((topic) => topic.id === 'phone');
   assert.ok(phone, 'scoped local seed must provide the phone topic');
-  const activity = phone.activities.find((item) => item.id === 'phone-call-quiz');
-  assert.ok(activity, 'scoped local seed must provide the reviewed phone activity');
+  // Either the original handwritten Easy set or its AI-generated replacement.
+  const activity = phone.activities.find((item) => item.difficulty === 'easy');
+  assert.ok(activity, 'the phone topic must provide a published Easy activity');
+  assert.equal(activity.status, 'published');
+  const questionCount = activity.questionIds.length;
+  const phoneTopic = (await adminDb.collection('topics').doc('phone').get()).data();
+  const completesTopic = phoneTopic.requiredActivityIds.length === 1 && phoneTopic.requiredActivityIds[0] === activity.id;
+
+  for (const topic of topics) {
+    assert.ok(topic.activities.length > 0, `${topic.id} should have a published activity`);
+    for (const publishedActivity of topic.activities) {
+      assert.equal(publishedActivity.status, 'published');
+      const loadedQuestions = await learning.loadActivityQuestions(publishedActivity.id, publishedActivity.questionIds);
+      assert.deepEqual(loadedQuestions.map((question) => question.id), publishedActivity.questionIds);
+      assert.ok(loadedQuestions.every((question) => !Object.hasOwn(question, 'correctOptionId')));
+      const restrictedAnswers = await Promise.all(
+        publishedActivity.questionIds.map((questionId) => adminDb.collection('questionAnswers').doc(questionId).get()),
+      );
+      assert.ok(restrictedAnswers.every((answer, index) => answer.exists
+        && loadedQuestions[index].options.some((option) => option.id === answer.data().correctOptionId)));
+    }
+  }
+
+  const emptyProgress = await learning.loadLearningProgress(learner.uid, topics);
+  assert.equal(emptyProgress.profileExists, true);
+  assert.equal(emptyProgress.totalPoints, 0);
+  assert.deepEqual(emptyProgress.attempts, [], 'a new learner with no attempts should load an empty history');
+  assert.equal(emptyProgress.completedTopics, 0);
 
   const questions = await learning.loadActivityQuestions(activity.id, activity.questionIds);
   assert.deepEqual(questions.map((question) => question.id), activity.questionIds);
@@ -109,10 +144,10 @@ test('frontend loads questions by activity questionIds and completes the learner
   await assert.rejects(learning.loadActivityQuestions(activity.id, ['missing-question']));
   await assert.rejects(learning.loadActivityQuestions('different-activity', activity.questionIds), /different activity/i);
 
-  const answerKeys = JSON.parse(await readFile(new URL('../../functions/scripts/questionAnswers.json', import.meta.url), 'utf8'));
-  const answers = questions.map((question) => ({
+  const answerKeys = await Promise.all(questions.map((question) => adminDb.collection('questionAnswers').doc(question.id).get()));
+  const answers = questions.map((question, index) => ({
     questionId: question.id,
-    selectedOptionId: answerKeys[question.id],
+    selectedOptionId: answerKeys[index].data().correctOptionId,
   }));
   for (const answer of answers) {
     const feedback = await learning.checkActivityAnswer({
@@ -130,21 +165,23 @@ test('frontend loads questions by activity questionIds and completes the learner
     attemptId: `stage545-${randomUUID()}`,
     answers,
   });
-  assert.equal(result.score, 3);
-  assert.equal(result.totalQuestions, 3);
-  assert.equal(result.pointsAwarded, 50);
-  assert.deepEqual(result.newBadgeIds, ['topic-phone']);
+  assert.equal(result.score, questionCount);
+  assert.equal(result.totalQuestions, questionCount);
+  assert.equal(result.pointsAwarded, questionCount * 10 + 20);
+  assert.deepEqual(result.newBadgeIds, completesTopic ? ['topic-phone'] : []);
 
   const progress = await learning.loadLearningProgress(learner.uid, topics);
-  assert.equal(progress.totalPoints, 50);
-  assert.equal(progress.topicProgress.find((item) => item.topicId === 'phone').complete, true);
+  assert.equal(progress.totalPoints, questionCount * 10 + 20);
+  const phoneProgress = progress.topicProgress.find((item) => item.topicId === 'phone');
+  assert.equal(phoneProgress.complete, completesTopic);
+  assert.deepEqual(phoneProgress.completedRequiredActivityIds, phoneTopic.requiredActivityIds.includes(activity.id) ? [activity.id] : []);
   assert.equal(progress.attempts.length, 1);
   const activityProgress = progress.activityProgress.find((item) => item.activityId === activity.id);
-  assert.equal(activityProgress.bestScore, 3);
+  assert.equal(activityProgress.bestScore, questionCount);
   assert.equal(activityProgress.bestPercentage, 100);
   assert.equal(activityProgress.attemptCount, 1);
-  assert.equal(activityProgress.latestScore, 3);
-  assert.equal(activityProgress.historicalCorrect, 3);
-  assert.equal(activityProgress.historicalQuestions, 3);
-  assert.ok(progress.badges.some((badge) => badge.id === 'topic-phone'));
+  assert.equal(activityProgress.latestScore, questionCount);
+  assert.equal(activityProgress.historicalCorrect, questionCount);
+  assert.equal(activityProgress.historicalQuestions, questionCount);
+  assert.equal(progress.badges.some((badge) => badge.id === 'topic-phone'), completesTopic);
 });

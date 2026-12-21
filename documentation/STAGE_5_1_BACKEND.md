@@ -1,5 +1,7 @@
 # Stage 5.1 — Firestore and backend foundation
 
+> **Historical record (6 December 2026).** This report is kept as it was written. Some status lines are now out of date: for example, activities are now published and AI question generation is now implemented. For the current state, see [CURRENT_STATUS_2026-12-21.md](CURRENT_STATUS_2026-12-21.md).
+
 This report covers the Firestore data model and backend/security foundation established in Stage 5.1. The infrastructure and rules are implemented in the repository and have since been exercised locally. Stage 5.1 itself did not implement reward processing or deploy resources; callable answer validation and rewards were added in Stage 5.2. Nothing has been deployed to a production Firebase project.
 
 ## Collections and document IDs

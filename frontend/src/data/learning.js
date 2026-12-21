@@ -2,6 +2,10 @@ import { httpsCallable } from 'firebase/functions';
 import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db, functions } from '../firebase.js';
 import { mapActivityQuestionSnapshots, validateActivityQuestionIds } from './questionValidation.js';
+import { LEVELS, attemptSize, buildBadgeCatalog, suggestNextLevel } from './progressSummary.js';
+
+/** Reading sizes a learner can choose (Settings); stored as users/{uid}.textSize. */
+export const TEXT_SIZES = ['normal', 'large', 'extra'];
 
 export async function loadTopics() {
   const [topicSnapshot, activitySnapshot] = await Promise.all([
@@ -10,7 +14,8 @@ export async function loadTopics() {
   ]);
   const activitiesByTopic = new Map();
   for (const activityDocument of activitySnapshot.docs) {
-    const activity = { ...activityDocument.data(), id: activityDocument.id, questions: [] };
+    const data = activityDocument.data();
+    const activity = { ...data, difficulty: data.difficulty === 'beginner' ? 'easy' : data.difficulty, id: activityDocument.id, questions: [] };
     // Old emulator test fixtures can be left published without learner-facing
     // content. Do not let an incomplete record shadow the real activity.
     if (typeof activity.title !== 'string' || !activity.title.trim()) continue;
@@ -39,7 +44,7 @@ export async function ensureUserProfile(uid, { displayName, textSize = 'normal' 
 
   const candidateName = String(displayName ?? '').trim().slice(0, 60);
   const safeName = candidateName.length >= 2 ? candidateName : 'Learner';
-  const safeTextSize = ['normal', 'large', 'extra'].includes(textSize) ? textSize : 'normal';
+  const safeTextSize = TEXT_SIZES.includes(textSize) ? textSize : 'normal';
   const newProfile = {
     displayName: safeName,
     textSize: safeTextSize,
@@ -59,10 +64,17 @@ export async function ensureUserProfile(uid, { displayName, textSize = 'normal' 
 }
 
 export async function saveReadingPreference(uid, textSize) {
-  if (!['normal', 'large', 'extra'].includes(textSize)) {
+  if (!TEXT_SIZES.includes(textSize)) {
     throw new Error('Choose one of the available reading sizes.');
   }
   await updateDoc(doc(db, 'users', uid), { textSize });
+}
+
+export async function saveDisplayName(uid, displayName) {
+  const name = String(displayName ?? '').trim();
+  if (name.length < 2 || name.length > 60) throw new Error('Please use between 2 and 60 characters.');
+  await updateDoc(doc(db, 'users', uid), { displayName: name });
+  return name;
 }
 
 export async function loadActivityQuestions(activityId, questionIds) {
@@ -79,6 +91,16 @@ export async function checkActivityAnswer(answer) {
   return result.data;
 }
 
+/** Asks the server to draw this attempt's questions from the level's bank. */
+export async function startActivityAttempt(activityId) {
+  const call = httpsCallable(functions, 'startActivityAttempt');
+  const result = await call({ activityId });
+  const draw = result.data;
+  validateActivityQuestionIds(activityId, draw?.questionIds);
+  if (typeof draw.attemptId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(draw.attemptId)) throw new Error('The server returned an invalid attempt.');
+  return draw;
+}
+
 export async function submitActivityAttempt(attempt) {
   const call = httpsCallable(functions, 'submitActivityAttempt');
   const result = await call(attempt);
@@ -86,11 +108,12 @@ export async function submitActivityAttempt(attempt) {
 }
 
 export async function loadLearningProgress(uid, topics) {
-  const [userSnapshot, progressSnapshot, attemptSnapshot, userBadgeSnapshot] = await Promise.all([
+  const [userSnapshot, progressSnapshot, attemptSnapshot, userBadgeSnapshot, badgeSnapshot] = await Promise.all([
     getDoc(doc(db, 'users', uid)),
     getDocs(query(collection(db, 'progress'), where('userId', '==', uid))),
     getDocs(query(collection(db, 'attempts'), where('userId', '==', uid))),
     getDocs(query(collection(db, 'userBadges'), where('userId', '==', uid))),
+    getDocs(collection(db, 'badges')),
   ]);
 
   const progressByTopic = new Map(progressSnapshot.docs.map((item) => [item.data().topicId, item.data()]));
@@ -109,7 +132,7 @@ export async function loadLearningProgress(uid, topics) {
     for (const activity of topic.activities ?? []) {
       const entry = activities.get(activity.id) ?? { activityId: activity.id, attempts: [], historicalCorrect: 0, historicalQuestions: 0 };
       const byDate = [...entry.attempts].sort((a, b) => (b.completedAt?.toMillis?.() ?? 0) - (a.completedAt?.toMillis?.() ?? 0));
-      const max = activity.questionIds?.length ?? 0;
+      const max = attemptSize(activity);
       const storedBest = saved?.bestScores?.[activity.id];
       const bestScore = Number.isSafeInteger(storedBest) && storedBest >= 0 && storedBest <= max
         ? storedBest
@@ -124,27 +147,70 @@ export async function loadLearningProgress(uid, topics) {
     const completedActivityIds = Array.isArray(progress?.completedActivityIds) ? progress.completedActivityIds : [];
     const requiredActivityIds = Array.isArray(topic.requiredActivityIds) ? topic.requiredActivityIds : [];
     const complete = requiredActivityIds.length > 0 && requiredActivityIds.every((id) => completedActivityIds.includes(id));
-    return { topicId: topic.id, title: topic.title, complete, completedActivityIds, requiredActivityIds };
+    const completedRequiredActivityIds = requiredActivityIds.filter((id) => completedActivityIds.includes(id));
+    const levels = LEVELS.map((difficulty) => {
+      const activity = (topic.activities ?? []).find((item) => item.status === 'published' && item.difficulty === difficulty);
+      const scores = activity ? activityProgress.find((item) => item.activityId === activity.id) : null;
+      return {
+        difficulty,
+        available: Boolean(activity),
+        activityId: activity?.id ?? null,
+        completed: Boolean(activity) && completedActivityIds.includes(activity.id),
+        bestScore: scores?.bestScore ?? 0,
+        totalQuestions: scores?.totalQuestions ?? (activity ? attemptSize(activity) : 0),
+        attemptCount: scores?.attemptCount ?? 0,
+      };
+    });
+    return { topicId: topic.id, title: topic.title, complete, completedActivityIds, requiredActivityIds, completedRequiredActivityIds, levels };
   });
+  const allLevels = topicProgress.flatMap((topic) => topic.levels.map((level) => ({ ...level, topicId: topic.topicId, topicTitle: topic.title })));
+  const nextLevel = suggestNextLevel(topicProgress);
 
-  const earnedBadgeIds = userBadgeSnapshot.docs.map((item) => item.data().badgeId);
-  const badgeDocuments = await Promise.all(earnedBadgeIds.map((badgeId) => getDoc(doc(db, 'badges', badgeId))));
-  const badges = badgeDocuments
-    .filter((item) => item.exists())
-    .map((item) => ({ ...item.data(), id: item.id }));
+  const earnedAt = new Map(userBadgeSnapshot.docs.map((item) => [item.data().badgeId, item.data().earnedAt?.toMillis?.() ?? null]));
+  const badgeCatalog = buildBadgeCatalog(
+    badgeSnapshot.docs.map((item) => ({ ...item.data(), id: item.id })),
+    earnedAt,
+    topicProgress,
+  );
+  const badges = badgeCatalog.filter((badge) => badge.earned);
 
   const totalCorrect = attempts.reduce((total, attempt) => total + (Number(attempt.score) || 0), 0);
   const totalQuestions = attempts.reduce((total, attempt) => total + (Number(attempt.totalQuestions) || 0), 0);
   return {
     profileExists: userSnapshot.exists(),
     totalPoints: Number(userSnapshot.data()?.totalPoints) || 0,
+    pointsSpent: Number(userSnapshot.data()?.pointsSpent) || 0,
+    equipped: { theme: userSnapshot.data()?.equipped?.theme ?? null, avatar: userSnapshot.data()?.equipped?.avatar ?? null },
     completedTopics: topicProgress.filter((topic) => topic.complete).length,
-    totalTopics: topics.length,
+    levelsAvailable: allLevels.filter((level) => level.available).length,
+    levelsCompleted: allLevels.filter((level) => level.completed).length,
+    nextLevel,
     attempts,
     topicProgress,
     totalCorrect,
     totalQuestions,
     activityProgress,
     badges,
+    badgeCatalog,
   };
+}
+
+// ------------------------------------------------------------ rewards
+
+/** Rewards this learner has redeemed (read-only to the learner; created by the backend). */
+export async function loadOwnedRewards(uid) {
+  const snapshot = await getDocs(query(collection(db, 'userRewards'), where('userId', '==', uid)));
+  return snapshot.docs.map((item) => item.data().rewardId).filter((id) => typeof id === 'string');
+}
+
+/** Spends points on a reward. The backend checks the balance and never charges twice. */
+export async function redeemReward(rewardId) {
+  const result = await httpsCallable(functions, 'redeemReward')({ rewardId });
+  return result.data;
+}
+
+/** Switches an owned theme or avatar on (or back to the default with null). */
+export async function equipReward(type, rewardId) {
+  const result = await httpsCallable(functions, 'equipReward')({ type, rewardId });
+  return result.data;
 }
