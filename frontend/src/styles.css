@@ -264,8 +264,7 @@
 .milestone-tick{position:absolute;right:0;bottom:0;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#16815e;color:#fff;box-shadow:0 0 0 2px #10264a}
 .milestone-name{max-width:100%;color:#d9e5ff;font-size:calc(16px * var(--reading-scale, 1));font-weight:600;line-height:1.25;overflow-wrap:anywhere}
 .milestone.is-complete .milestone-name{color:#fff}
-@media(max-width:650px){.topic-milestones{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:14px}}
-@media(max-width:360px){.topic-milestones{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.topic-milestones{grid-template-columns:repeat(auto-fit,minmax(calc(88px * var(--reading-scale, 1)),1fr));row-gap:14px}}
 /* Pass mark (3 of 5) states */
 .level-tile.is-tried{border-color:#f1d9a0;background:#fffaf0}
 .is-tried .level-tile-icon{color:#8a5d00}
@@ -564,7 +563,7 @@
 /* Main navigation: tabs across the top on larger screens, a bottom tab bar on phones */
 .primary-nav .nav-icon,.primary-nav .nav-short{display:none}
 @media(max-width:600px){
-.primary-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;max-width:none;margin:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:#fffffff5;border-top:1px solid #d5e0ef;border-bottom:0;box-shadow:0 -6px 18px #10264a14}
+.primary-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;max-width:none;margin:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #d5e0ef;border-bottom:0;box-shadow:0 -6px 18px #10264a14}
 .primary-nav button,.primary-nav button:nth-child(n){grid-column:auto;min-height:62px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:14px;font-size:calc(14px * min(var(--reading-scale, 1), 1.15));line-height:1.15;color:#35516f}
 .primary-nav .nav-icon{display:block;width:26px;height:26px;flex-shrink:0}
 .primary-nav .nav-full{display:none}
@@ -597,3 +596,5 @@
 :is(.theme-ocean,.theme-forest,.theme-sunset,.theme-lavender,.theme-bunga-raya,.theme-orkid,.theme-teratai,.theme-melur) .size-option.selected .size-tick{border-color:var(--t-main);background:var(--t-main)}
 .high-contrast .size-tick{border-color:#33425c}
 @media(max-width:360px){.size-option{grid-template-columns:auto minmax(0,1fr) 44px;gap:10px;padding:12px}.size-option.size-extra .size-sample{font-size:30px}}
+@media(max-width:359px){.topbar{padding:0 8px}.topbar .brand{gap:6px;padding-right:4px;font-size:16px}.topbar .brand-icon{width:30px;height:30px;flex-shrink:0}.topbar-actions{gap:4px}.points-pill{padding:0 8px;gap:4px}}
+.setting-help strong{overflow-wrap:anywhere}
