@@ -111,7 +111,6 @@ test('frontend loads questions by activity questionIds and completes the learner
   const activity = phone.activities.find((item) => item.difficulty === 'easy');
   assert.ok(activity, 'the phone topic must provide a published Easy activity');
   assert.equal(activity.status, 'published');
-  const questionCount = activity.questionIds.length;
   const phoneTopic = (await adminDb.collection('topics').doc('phone').get()).data();
   const completesTopic = phoneTopic.requiredActivityIds.length === 1 && phoneTopic.requiredActivityIds[0] === activity.id;
 
@@ -144,8 +143,23 @@ test('frontend loads questions by activity questionIds and completes the learner
   await assert.rejects(learning.loadActivityQuestions(activity.id, ['missing-question']));
   await assert.rejects(learning.loadActivityQuestions('different-activity', activity.questionIds), /different activity/i);
 
-  const answerKeys = await Promise.all(questions.map((question) => adminDb.collection('questionAnswers').doc(question.id).get()));
-  const answers = questions.map((question, index) => ({
+  // Like the app: the server draws this attempt's questions from the level's bank (5 of 15),
+  // and only those can be checked and submitted.
+  const draw = await learning.startActivityAttempt(activity.id);
+  const questionCount = activity.questionsPerAttempt ?? activity.questionIds.length;
+  assert.equal(draw.questionIds.length, questionCount);
+  assert.ok(draw.questionIds.every((questionId) => activity.questionIds.includes(questionId)));
+  const notDrawn = activity.questionIds.find((questionId) => !draw.questionIds.includes(questionId));
+  if (notDrawn) {
+    await assert.rejects(
+      learning.checkActivityAnswer({ activityId: activity.id, questionId: notDrawn, selectedOptionId: 'any' }),
+      { code: 'functions/failed-precondition' },
+      'a question outside the current draw must be refused',
+    );
+  }
+  const drawnQuestions = questions.filter((question) => draw.questionIds.includes(question.id));
+  const answerKeys = await Promise.all(drawnQuestions.map((question) => adminDb.collection('questionAnswers').doc(question.id).get()));
+  const answers = drawnQuestions.map((question, index) => ({
     questionId: question.id,
     selectedOptionId: answerKeys[index].data().correctOptionId,
   }));
@@ -162,7 +176,7 @@ test('frontend loads questions by activity questionIds and completes the learner
 
   const result = await learning.submitActivityAttempt({
     activityId: activity.id,
-    attemptId: `stage545-${randomUUID()}`,
+    attemptId: draw.attemptId,
     answers,
   });
   assert.equal(result.score, questionCount);
