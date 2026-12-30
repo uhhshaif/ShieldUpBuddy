@@ -250,7 +250,7 @@ function AppContent(){
      <button className="btn primary" disabled={submitBusy} onClick={continueQuiz}>{submitBusy?'Saving your result…':questionIndex===questions.length-1?'See my result':'Continue'} {!submitBusy&&<ArrowRight/>}</button>
     </>}
    </>}
-   {page==='complete'&&attemptResult&&<AttemptResult result={attemptResult} topicTitle={selected.title} levelName={currentActivity?LEVEL_NAMES[currentActivity.difficulty]:null} catalog={learningProgress?.badgeCatalog} onTryAgain={()=>{resetQuiz();setPage('scenario')}} onDone={()=>{resetQuiz();setPage('topics')}}/>}
+   {page==='complete'&&attemptResult&&<AttemptResult result={attemptResult} topicTitle={selected.title} levelName={currentActivity?LEVEL_NAMES[currentActivity.difficulty]:null} catalog={learningProgress?.badgeCatalog} onTryAgain={()=>chooseLevel(selected,currentActivity.difficulty)} onDone={()=>{resetQuiz();setPage('topics')}}/>}
    {page==='progress'&&<ProgressPage progress={learningProgress} busy={progressBusy} topics={topics} availablePoints={availablePoints} onStart={chooseLevel} onBrowseTopics={()=>setPage('topics')}/>}
    {page==='badges'&&<BadgesPage progress={learningProgress} busy={progressBusy} userId={authUser?.uid} onOpenTopic={topicId=>{const topic=topics.find(item=>item.id===topicId);if(topic)choose(topic)}} onBrowseTopics={()=>setPage('topics')}/>}
    {page==='rewards'&&<RewardsPage balance={pointsToSpend} totalPoints={learningProgress?.totalPoints??0} pointsSpent={learningProgress?.pointsSpent??0} owned={ownedRewards} shown={shown} busy={progressBusy&&!learningProgress} name={profileName} completedTopics={learningProgress?.completedTopics??0} onRedeem={handleRedeem} onChoose={chooseLook} preview={display.tryRewards}/>}
