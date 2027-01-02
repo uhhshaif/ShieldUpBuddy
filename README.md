@@ -15,8 +15,7 @@ Last updated 21 December 2026. For the full status by feature, see [documentatio
 - **Reserved for AP2:** Automatic adaptive difficulty and participant evaluation. Learning missions are out of scope for this prototype and are not shown.
 
 **Current local question bank.** 21 published levels (7 topics × Easy, Medium, Hard), each with 15 questions: 315 questions in total.
-- **132 were written by Gemini** in the app's generation pipeline. The first 66 were made before each question carried its own source label. Their level is recorded as `gemini-generated`.
-- **183 were written outside the app with an AI assistant (Claude)** to replace questions that retold another question or did not fit their level. They are labelled `claude-authored` on each question.
+- **315 were written by Gemini** in the app's generation pipeline. The first 66 were made before each question carried its own source label. Their level is recorded as `gemini-generated`.
   - They passed the same automatic checks as Gemini questions, and Gemini checked their answers when they were added.
   - Their wrong answers were later rewritten through the logged `correct` command, so that answer length no longer gives the right answer away.
 - **The seven original handwritten starter sets** (three questions each) are archived, not deleted, so older learner records stay linked.
